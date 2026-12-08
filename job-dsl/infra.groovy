@@ -1,5 +1,5 @@
 // Job hạ tầng chung của Flex (không thuộc khách hàng nào).
-// Mô tả job viết dạng văn bản thuần (Jenkins chưa bật Safe HTML): Tóm tắt, Chế độ chạy, Ràng buộc và phạm vi, Điều kiện tiên quyết.
+// Mô tả job viết dạng văn bản thuần (Jenkins chưa bật Safe HTML): Tóm tắt, Cách chạy, Kết quả, Yêu cầu.
 folder('infra') {
   displayName('Hạ tầng')
   description('''
@@ -18,12 +18,19 @@ folder('infra') {
 
 pipelineJob('infra/install-tools') {
   description('''
-    Chọn INSTALL_LIQUIBASE để cài Liquibase 5.0.2 và PostgreSQL JDBC 42.7.7 trên host Ubuntu, kiểm tra phiên bản và driver. Chỉ chạy thủ công.
-    Mặc định không chọn công cụ nào; job không cài gì nếu không chọn.
-    Cần Java 17 trở lên trên host, launcher giao dịch và credential host-ops-*. Không chạy migration.
-    Nếu đã có cài đặt khác, job dừng và không ghi đè.
-    Jenkins gửi script qua SSH; host đối chiếu checksum đã cài trong launcher.
-    Khi script thay đổi, chạy infra/host-ops-sync với APPLY=true trước khi chạy job.
+    Cài và kiểm tra Liquibase 5.0.2 cùng PostgreSQL JDBC 42.7.7 trên host Ubuntu.
+
+    CÁCH CHẠY
+    - Chạy thủ công, chọn INSTALL_LIQUIBASE để cài. Mặc định không chọn công cụ nào.
+
+    KẾT QUẢ
+    - Kiểm tra phiên bản và driver; không chạy migration.
+    - Nếu đã có cài đặt khác, job dừng và không ghi đè.
+    - Jenkins gửi script qua SSH; host đối chiếu checksum đã cài trong launcher.
+
+    YÊU CẦU
+    - Java 17 trở lên trên host, launcher giao dịch và credential host-ops-*.
+    - Khi script thay đổi, chạy infra/host-ops-sync với APPLY=true trước khi chạy job.
   '''.stripIndent().trim())
   parameters {
     booleanParam('INSTALL_LIQUIBASE', false, 'Cài và kiểm tra Liquibase trên host')
@@ -48,15 +55,15 @@ pipelineJob('infra/compose-deploy') {
   description('''
     Triển khai một dịch vụ của Docker Compose project flex-platform lên production.
 
-    Chế độ chạy
+    CÁCH CHẠY
     - PULL_IMAGE (mặc định): tải đúng image hoặc digest được khai báo.
     - BUILD_ON_SERVER: build trên host từ commit nguồn đã ghim.
 
-    Phạm vi
+    KẾT QUẢ
     - Chỉ cập nhật SERVICE có label cho phép chế độ đã chọn. Nginx và Jenkins có quy trình riêng.
     - Chờ khóa checkout dùng chung và kiểm tra dependency, image và trạng thái service.
 
-    Điều kiện tiên quyết
+    YÊU CẦU
     - Launcher giao dịch đã được cài và kiểm tra bằng setup/05-init-host-ops.sh.
     - Jenkins có credential github-ssh, host-ops-ssh, host-ops-host, host-ops-port và host-ops-known-host.
   '''.stripIndent().trim())
@@ -86,18 +93,18 @@ pipelineJob('infra/openbao-sync') {
   description('''
     Đồng bộ các khoá khai báo trong secrets.list vào OpenBao và gia hạn token vận hành.
 
-    CHẾ ĐỘ CHẠY
+    CÁCH CHẠY
     - Tự chạy khi main có commit mới (poll khoảng 5 phút) và mỗi ngày một lần để gia hạn token.
     - Bấm Build tay được; job không có tham số nhập.
     - Trigger khai báo trong Jenkinsfile nên chỉ có hiệu lực sau lần build đầu tiên.
 
-    RÀNG BUỘC VÀ PHẠM VI
+    KẾT QUẢ
     - Chỉ thêm khoá còn thiếu với giá trị CHANGE_ME, không ghi đè giá trị đã có. Nhập giá trị thật là bước riêng của người vận hành.
     - Gia hạn các token vận hành (đồng bộ, Jenkins, code-server và các token dịch vụ khác).
     - Token đồng bộ nằm trên host, Jenkins không giữ và không in ra log.
     - OpenBao đang sealed thì job lỗi; unseal rồi chạy lại.
 
-    ĐIỀU KIỆN TIÊN QUYẾT
+    YÊU CẦU
     - Launcher flex-host-transaction trên host (cài bằng setup/05-init-host-ops.sh).
     - OpenBao đã unseal.
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
@@ -123,16 +130,16 @@ pipelineJob('infra/nginx-deploy') {
   description('''
     Áp dụng thay đổi Nginx lên Host Ubuntu sau khi đã push main, rồi kiểm tra Nginx phản hồi.
 
-    CHẾ ĐỘ CHẠY (tham số MODE, chạy tay bằng Build with Parameters)
+    CÁCH CHẠY (tham số MODE, chạy tay bằng Build with Parameters)
     - static: chỉ git pull trên host. Dùng khi chỉ đổi html/.
     - reload: git pull, chạy nginx -t rồi reload, không gián đoạn. Dùng khi đổi sites/ hoặc snippets/.
     - recreate: git pull rồi tạo lại container Nginx, gián đoạn ngắn. Dùng khi đổi default.conf, docker-compose.nginx.yml hoặc NGINX_ENV.
 
-    RÀNG BUỘC VÀ PHẠM VI
+    KẾT QUẢ
     - Mọi chế độ đều kết thúc bằng Smoke Test: Nginx phải trả HTTP 200 ở stub_status, thử lại tối đa khoảng 30 giây, không đạt thì job lỗi.
     - Không tự rollback: sửa cấu hình rồi chạy lại.
 
-    ĐIỀU KIỆN TIÊN QUYẾT
+    YÊU CẦU
     - Đã push thay đổi lên main của flex-environment.
     - Launcher flex-host-transaction trên host (cài bằng setup/05-init-host-ops.sh).
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
@@ -161,15 +168,15 @@ pipelineJob('infra/host-ops-sync') {
   description('''
     Chạy lại setup/05-init-host-ops.sh trên host để kiểm tra hoặc cập nhật tài khoản vận hành flex-ops (launcher, sudoers).
 
-    CHẾ ĐỘ CHẠY
+    CÁCH CHẠY
     - Mặc định (APPLY tắt): chỉ kiểm tra bằng --check, không ghi gì lên host.
     - Bật APPLY: chạy --keep-key, giữ khoá đang có và ghi lại launcher, sudoers.
 
-    RÀNG BUỘC VÀ PHẠM VI
+    KẾT QUẢ
     - Job không tự cài launcher lần đầu được.
     - Chỉ chạy được các launcher đã khai báo trong sudoers; thay đổi sudoers có hiệu lực từ lần chạy sau.
 
-    ĐIỀU KIỆN TIÊN QUYẾT
+    YÊU CẦU
     - Launcher flex-host-ops đã cài tay một lần: sudo bash setup/05-init-host-ops.sh --keep-key.
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
   '''.stripIndent().trim())
@@ -197,16 +204,16 @@ pipelineJob('infra/k8s-secret-sync') {
   description('''
     Đồng bộ 4 mật khẩu PostgreSQL từ OpenBao (flex/postgres) sang Secret postgres-secret (namespace default) trên k3s.
 
-    CHẾ ĐỘ CHẠY
+    CÁCH CHẠY
     - Mặc định (APPLY tắt): so sánh từng key và báo chưa có Secret, thiếu key, khớp hoặc lệch. Không ghi vào cụm.
     - Bật APPLY: tạo Secret hoặc cập nhật các key lệch.
 
-    RÀNG BUỘC VÀ PHẠM VI
+    KẾT QUẢ
     - Từ chối ghi khi còn giá trị rỗng hoặc CHANGE_ME.
     - Không khởi động lại Pod và không đổi mật khẩu trong database. Hai việc này (khởi động lại Pod, chạy postgres-bootstrap) làm riêng khi cần.
     - OpenBao đang sealed hoặc không kết nối được thì job dừng, không ghi gì vào cụm.
 
-    ĐIỀU KIỆN TIÊN QUYẾT
+    YÊU CẦU
     - Chạy infra/openbao-sync trước để tạo reader k8s-sync (Docker secret k8s_sync_vault).
     - Credential Jenkins: github-ssh, k3s-secret-sync-kubeconfig.
   '''.stripIndent().trim())
@@ -234,17 +241,17 @@ pipelineJob('infra/host-bootstrap') {
   description('''
     Kiểm tra sức khoẻ Host Ubuntu theo từng Stage: RAM/CPU, Swap 4 GiB và sysctl, ổ đĩa và cache Docker, dịch vụ nền (container, OpenBao, Nginx, k3s).
 
-    CHẾ ĐỘ CHẠY
+    CÁCH CHẠY
     - Mặc định (cả lần chạy theo lịch mỗi ngày): chỉ đọc và kiểm tra, không sửa host. Mục chưa đạt đánh dấu Stage lỗi, build thành UNSTABLE nhưng vẫn chạy hết các Stage sau.
     - Bật APPLY_SWAP: tạo /swapfile 4 GiB, ghi /etc/fstab và đặt vm.swappiness=10.
     - Bật PRUNE_DOCKER: dọn image không dùng quá 7 ngày và build cache dư (giữ lại 5 GB). Khi bật, Stage ổ đĩa chỉ dọn chứ không kiểm tra ngưỡng.
 
-    RÀNG BUỘC VÀ PHẠM VI
+    KẾT QUẢ
     - Không bao giờ đụng volume Docker.
     - Bật APPLY_SWAP thì lỗi git pull trên host làm dừng job, để không chạy mã cũ với quyền cao.
     - Không cài lại hay khởi động lại dịch vụ; xử lý cảnh báo là việc riêng.
 
-    ĐIỀU KIỆN TIÊN QUYẾT
+    YÊU CẦU
     - Launcher flex-host-transaction trên host (cài bằng setup/05-init-host-ops.sh).
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
   '''.stripIndent().trim())
@@ -273,15 +280,15 @@ pipelineJob('infra/workstation-sync') {
   description('''
     Cập nhật code mới nhất của flex-workstation và mọi repo con đã clone trên Host Ubuntu (chạy core/setup/sync-workspace/pull-all.sh).
 
-    CHẾ ĐỘ CHẠY
+    CÁCH CHẠY
     - Tự chạy mỗi ngày một lần theo lịch (khoảng 4 giờ) và bấm Build tay được bất kỳ lúc nào; job không có tham số.
 
-    RÀNG BUỘC VÀ PHẠM VI
+    KẾT QUẢ
     - Chỉ cập nhật bằng fast-forward (git fetch --prune + git pull --ff-only) dưới quyền chủ sở hữu clone.
     - Bỏ qua và cảnh báo repo có thay đổi local hoặc chưa được clone (không tự clone repo thiếu, không ghi đè thay đổi local).
     - Bất kỳ repo nào pull lỗi làm job thất bại để người vận hành kiểm tra.
 
-    ĐIỀU KIỆN TIÊN QUYẾT
+    YÊU CẦU
     - Đã cập nhật launcher flex-host-transaction qua job infra/host-ops-sync (APPLY=true).
     - Bản clone flex-workstation nằm cạnh hoặc bao ngoài flex-environment trên host, cùng chủ sở hữu.
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.

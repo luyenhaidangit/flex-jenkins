@@ -18,19 +18,19 @@ multibranchPipelineJob("${project}/flex-api-gateway") {
   description('''
     Build image flex-api-gateway từ nhánh main và push lên Docker Hub.
 
-    CHẾ ĐỘ CHẠY
+    CÁCH CHẠY
     - Chỉ quét nhánh main; không build Pull Request.
     - Không quét tự động: chạy Scan Repository bằng tay (hoặc thêm webhook GitHub sau). Build with Parameters trên nhánh main.
     - Tham số TARGET_ENV (dev, uat, prod), MAJOR, MINOR; PROD_PATCH bắt buộc khi TARGET_ENV=prod.
     - Phiên bản: prod là MAJOR.MINOR.PROD_PATCH, môi trường khác là MAJOR.MINOR.<số build>-<môi trường>.
     - DEPLOY bật (mặc định) thì push image; tắt thì chỉ build image trên Jenkins.
 
-    RÀNG BUỘC VÀ PHẠM VI
+    KẾT QUẢ
     - Các Stage Build, Test, Quality & Security hiện chưa làm gì.
     - Jenkinsfile chỉ publish image, không có bước triển khai lên cụm.
     - Mỗi lần chỉ một build chạy, tối đa 60 phút; nhánh bị xoá chỉ giữ 10 mục cũ.
 
-    ĐIỀU KIỆN TIÊN QUYẾT
+    YÊU CẦU
     - Credential Jenkins: github-token (quét repo), github-ssh (checkout), dockerhub-creds (push image).
   '''.stripIndent().trim())
   branchSources {
@@ -63,13 +63,13 @@ multibranchPipelineJob("${project}/flex-api-gateway") {
     description("""
       Chạy Jenkinsfile ở thư mục gốc của repo ${repo}, nhánh main.
 
-      CHẾ ĐỘ CHẠY
+      CÁCH CHẠY
       - Không có trigger khai báo ở job; tham số và hành vi từng Stage do Jenkinsfile của repo quyết định.
 
-      RÀNG BUỘC VÀ PHẠM VI
+      KẾT QUẢ
       - Job chỉ trỏ tới Jenkinsfile; sửa quy trình build thì sửa trong repo ${repo}.
 
-      ĐIỀU KIỆN TIÊN QUYẾT
+      YÊU CẦU
       - Credential Jenkins: github-ssh (checkout).
       - Các credential khác (ví dụ dockerhub-creds) do Jenkinsfile của repo khai báo.
     """.stripIndent().trim())
