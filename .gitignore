@@ -1,0 +1,14 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Local & Temporary
+.env
+.env.*
+!.env.example
+*.log
+*.tmp
+CLAUDE.local.md
+.claude/settings.local.json
