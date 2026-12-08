@@ -7,7 +7,10 @@ Trong giai đoạn chuyển tiếp, phần gắn với Docker Compose (`mounts/j
 
 ## Commands
 
-Repo mới khởi tạo, chưa có script kiểm tra tự động; khi thêm script hoặc test đầu tiên, bổ sung lệnh chạy trực tiếp (kèm đầy đủ flag) tại đây.
+```bash
+bash tests/host-bootstrap.test.sh
+bash -n shared/host-ops/host-ssh.sh shared/host-ops/host-bootstrap.sh jobs/infra/k8s-secret-sync.sh jobs/infra/install-tools/install-liquibase.sh scripts/03-init-swap.sh
+```
 
 ## Boundaries — NEVER
 

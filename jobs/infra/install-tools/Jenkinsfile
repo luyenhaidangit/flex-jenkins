@@ -1,0 +1,61 @@
+// Cài công cụ được cho phép trên host; không chạy migration.
+pipeline {
+    agent { label 'master' }
+    options {
+        disableConcurrentBuilds()
+        timestamps()
+        skipDefaultCheckout(true)
+        timeout(time: 15, unit: 'MINUTES')
+    }
+    parameters {
+        booleanParam(name: 'INSTALL_LIQUIBASE', defaultValue: false, description: 'Cài và kiểm tra Liquibase trên host')
+    }
+    stages {
+        stage('Checkout') {
+            steps {
+                deleteDir()
+                checkout scm
+                sh 'git rev-parse HEAD'
+            }
+        }
+        stage('Kiểm tra lựa chọn') {
+            steps {
+                script {
+                    echo params.INSTALL_LIQUIBASE ? 'Đã chọn Liquibase 5.0.2 và PostgreSQL JDBC 42.7.7.' : 'Không chọn công cụ; không có thao tác cài đặt.'
+                }
+            }
+        }
+        stage('Kiểm tra host') {
+            when { expression { params.INSTALL_LIQUIBASE } }
+            steps {
+                script {
+                    def hostOps = load 'shared/host-ops/hostOps.groovy'
+                    hostOps.run('check-liquibase')
+                }
+            }
+        }
+        stage('Cài Liquibase') {
+            when { expression { params.INSTALL_LIQUIBASE } }
+            steps {
+                script {
+                    def hostOps = load 'shared/host-ops/hostOps.groovy'
+                    hostOps.run('install-liquibase')
+                }
+            }
+        }
+        stage('Xác minh kết quả') {
+            when { expression { params.INSTALL_LIQUIBASE } }
+            steps {
+                script {
+                    def hostOps = load 'shared/host-ops/hostOps.groovy'
+                    hostOps.run('verify-liquibase')
+                }
+            }
+        }
+    }
+    post {
+        success { echo 'Các bước đã hoàn tất; xem log để biết công cụ được chọn và kết quả.' }
+        failure { echo 'Job thất bại; kiểm tra stage lỗi và trạng thái trên host trước khi chạy lại.' }
+        aborted { echo 'Job bị dừng; kiểm tra trạng thái trên host trước khi chạy lại.' }
+    }
+}
