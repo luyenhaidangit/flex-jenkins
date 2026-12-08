@@ -9,7 +9,7 @@ Trong giai đoạn chuyển tiếp, phần gắn với Docker Compose (`mounts/j
 
 ```bash
 bash tests/host-bootstrap.test.sh
-bash -n shared/host-ops/host-ssh.sh shared/host-ops/host-bootstrap.sh jobs/infra/k8s-secret-sync.sh jobs/infra/install-tools/install-liquibase.sh scripts/03-init-swap.sh
+bash -n shared/host-ops/host-ssh.sh shared/host-ops/host-bootstrap.sh pipelines/infra/k8s-secret-sync.sh pipelines/infra/install-tools/install-liquibase.sh scripts/03-init-swap.sh
 ```
 
 ## Boundaries — NEVER

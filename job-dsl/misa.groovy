@@ -1,5 +1,5 @@
 // Dự án khách hàng misa: folder và các pipeline của nền tảng Flex.
-// Thêm khách hàng mới = thêm một file jobs/<khách-hàng>.groovy theo mẫu này (folder trước, rồi các job bên trong). Chỉ tạo folder khi có job.
+// Thêm khách hàng mới = thêm một file job-dsl/<khách-hàng>.groovy theo mẫu này (folder trước, rồi các job bên trong). Chỉ tạo folder khi có job.
 def project = 'misa'
 
 folder(project) {

@@ -11,6 +11,7 @@ folder('infra') {
     - host-bootstrap: kiểm tra sức khoẻ và chuẩn hoá Host Ubuntu.
     - host-ops-sync: cập nhật tài khoản vận hành flex-ops trên host.
     - install-tools: cài Liquibase trên host.
+    - compose-deploy: triển khai dịch vụ Docker Compose trong project flex-platform lên production.
     - workstation-sync: cập nhật code mới nhất của flex-workstation và các repo con trên host.
   '''.stripIndent().trim())
 }
@@ -38,7 +39,7 @@ pipelineJob('infra/install-tools') {
           branch('main')
         }
       }
-      scriptPath('jobs/infra/install-tools/Jenkinsfile')
+      scriptPath('pipelines/infra/install-tools/Jenkinsfile')
     }
   }
 }
@@ -74,7 +75,7 @@ pipelineJob('infra/compose-deploy') {
           branch('main')
         }
       }
-      scriptPath('jobs/infra/compose-deploy.Jenkinsfile')
+      scriptPath('pipelines/infra/compose-deploy.Jenkinsfile')
       lightweight(true)
     }
   }
@@ -112,7 +113,7 @@ pipelineJob('infra/openbao-sync') {
           branch('main')
         }
       }
-      scriptPath('jobs/infra/openbao-sync.Jenkinsfile')
+      scriptPath('pipelines/infra/openbao-sync.Jenkinsfile')
     }
   }
 }
@@ -150,7 +151,7 @@ pipelineJob('infra/nginx-deploy') {
           branch('main')
         }
       }
-      scriptPath('jobs/infra/nginx-deploy.Jenkinsfile')
+      scriptPath('pipelines/infra/nginx-deploy.Jenkinsfile')
     }
   }
 }
@@ -186,7 +187,7 @@ pipelineJob('infra/host-ops-sync') {
           branch('main')
         }
       }
-      scriptPath('jobs/infra/host-ops-sync.Jenkinsfile')
+      scriptPath('pipelines/infra/host-ops-sync.Jenkinsfile')
     }
   }
 }
@@ -223,7 +224,7 @@ pipelineJob('infra/k8s-secret-sync') {
           branch('main')
         }
       }
-      scriptPath('jobs/infra/k8s-secret-sync.Jenkinsfile')
+      scriptPath('pipelines/infra/k8s-secret-sync.Jenkinsfile')
     }
   }
 }
@@ -262,7 +263,7 @@ pipelineJob('infra/host-bootstrap') {
           branch('main')
         }
       }
-      scriptPath('jobs/infra/host-bootstrap.Jenkinsfile')
+      scriptPath('pipelines/infra/host-bootstrap.Jenkinsfile')
     }
   }
 }
@@ -299,7 +300,7 @@ pipelineJob('infra/workstation-sync') {
           branch('main')
         }
       }
-      scriptPath('jobs/infra/workstation-sync.Jenkinsfile')
+      scriptPath('pipelines/infra/workstation-sync.Jenkinsfile')
       lightweight(true)
     }
   }

@@ -305,7 +305,7 @@ echo '[OK] Đã xác minh Liquibase và driver PostgreSQL trên classpath.'
 EOF
     ;;
   install-liquibase)
-    host_ssh sudo -n /usr/local/sbin/flex-host-transaction install-liquibase < jobs/infra/install-tools/install-liquibase.sh
+    host_ssh sudo -n /usr/local/sbin/flex-host-transaction install-liquibase < pipelines/infra/install-tools/install-liquibase.sh
     ;;
 
   compose-deploy|nginx-deploy|openbao-sync|workstation-sync|ops-sync|bootstrap)

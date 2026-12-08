@@ -33,7 +33,7 @@ grep -Fxq 'portainer' "$SSH_CAPTURE"
 if grep -q 'fixture-key' "$temp/log"; then exit 1; fi
 bash "$script" install-liquibase >"$temp/log" 2>&1
 grep -Fxq 'install-liquibase' "$SSH_CAPTURE"
-cmp "$SSH_CAPTURE.stdin" jobs/infra/install-tools/install-liquibase.sh
+cmp "$SSH_CAPTURE.stdin" pipelines/infra/install-tools/install-liquibase.sh
 
 rm -f "$SSH_CAPTURE"
 if bash "$script" workstation-sync extra >"$temp/log" 2>&1; then exit 1; fi
