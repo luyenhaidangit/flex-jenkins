@@ -3,52 +3,13 @@
 folder('infra') {
   displayName('Hạ tầng')
   description('''
-    Job vận hành hạ tầng dùng chung của Flex, không thuộc khách hàng nào.
+    Job vận hành hạ tầng dùng chung của Flex, không thuộc khách hàng nào (các công cụ và đồng bộ chung nằm ở folder common).
 
-    - openbao-sync: đồng bộ khoá vào OpenBao và gia hạn token vận hành.
-    - k8s-secret-sync: đồng bộ mật khẩu PostgreSQL từ OpenBao sang k3s.
     - nginx-deploy: áp dụng thay đổi Nginx lên Host Ubuntu.
     - host-bootstrap: kiểm tra sức khoẻ và chuẩn hoá Host Ubuntu.
     - host-ops-sync: cập nhật tài khoản vận hành flex-ops trên host.
-    - install-tools: cài Liquibase trên host.
     - compose-deploy: triển khai dịch vụ Docker Compose trong project flex-platform lên production.
-    - workstation-sync: cập nhật code mới nhất của flex-workstation và các repo con trên host.
   '''.stripIndent().trim())
-}
-
-pipelineJob('infra/install-tools') {
-  description('''
-    Cài và kiểm tra Liquibase 5.0.2 cùng PostgreSQL JDBC 42.7.7 trên host Ubuntu.
-
-    CÁCH CHẠY
-    - Chạy thủ công, chọn INSTALL_LIQUIBASE để cài. Mặc định không chọn công cụ nào.
-
-    KẾT QUẢ
-    - Kiểm tra phiên bản và driver; không chạy migration.
-    - Nếu đã có cài đặt khác, job dừng và không ghi đè.
-    - Jenkins gửi script qua SSH; host đối chiếu checksum đã cài trong launcher.
-
-    YÊU CẦU
-    - Java 17 trở lên trên host, launcher giao dịch và credential host-ops-*.
-    - Khi script thay đổi, chạy infra/host-ops-sync với APPLY=true trước khi chạy job.
-  '''.stripIndent().trim())
-  parameters {
-    booleanParam('INSTALL_LIQUIBASE', false, 'Cài và kiểm tra Liquibase trên host')
-  }
-  definition {
-    cpsScm {
-      scm {
-        git {
-          remote {
-            url('git@github.com:luyenhaidangit/flex-jenkins.git')
-            credentials('github-ssh')
-          }
-          branch('main')
-        }
-      }
-      scriptPath('pipelines/infra/install-tools/Jenkinsfile')
-    }
-  }
 }
 
 pipelineJob('infra/compose-deploy') {
@@ -84,43 +45,6 @@ pipelineJob('infra/compose-deploy') {
       }
       scriptPath('pipelines/infra/compose-deploy.Jenkinsfile')
       lightweight(true)
-    }
-  }
-}
-
-// Thêm khoá khai báo trong secrets.list vào OpenBao (value CHANGE_ME, không ghi đè value đã có) và gia hạn token vận hành; Jenkinsfile lấy từ repo flex-jenkins. Tự chạy theo commit và theo lịch ngày, không nhập token.
-pipelineJob('infra/openbao-sync') {
-  description('''
-    Đồng bộ các khoá khai báo trong secrets.list vào OpenBao và gia hạn token vận hành.
-
-    CÁCH CHẠY
-    - Tự chạy khi main có commit mới (poll khoảng 5 phút) và mỗi ngày một lần để gia hạn token.
-    - Bấm Build tay được; job không có tham số nhập.
-    - Trigger khai báo trong Jenkinsfile nên chỉ có hiệu lực sau lần build đầu tiên.
-
-    KẾT QUẢ
-    - Chỉ thêm khoá còn thiếu với giá trị CHANGE_ME, không ghi đè giá trị đã có. Nhập giá trị thật là bước riêng của người vận hành.
-    - Gia hạn các token vận hành (đồng bộ, Jenkins, code-server và các token dịch vụ khác).
-    - Token đồng bộ nằm trên host, Jenkins không giữ và không in ra log.
-    - OpenBao đang sealed thì job lỗi; unseal rồi chạy lại.
-
-    YÊU CẦU
-    - Launcher flex-host-transaction trên host (cài bằng setup/05-init-host-ops.sh).
-    - OpenBao đã unseal.
-    - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
-  '''.stripIndent().trim())
-  definition {
-    cpsScm {
-      scm {
-        git {
-          remote {
-            url('git@github.com:luyenhaidangit/flex-jenkins.git')
-            credentials('github-ssh')
-          }
-          branch('main')
-        }
-      }
-      scriptPath('pipelines/infra/openbao-sync.Jenkinsfile')
     }
   }
 }
@@ -199,43 +123,6 @@ pipelineJob('infra/host-ops-sync') {
   }
 }
 
-// Đồng bộ mật khẩu PostgreSQL từ OpenBao vào Secret postgres-secret trong k3s; Jenkinsfile lấy từ repo flex-jenkins. Chạy tay.
-pipelineJob('infra/k8s-secret-sync') {
-  description('''
-    Đồng bộ 4 mật khẩu PostgreSQL từ OpenBao (flex/postgres) sang Secret postgres-secret (namespace default) trên k3s.
-
-    CÁCH CHẠY
-    - Mặc định (APPLY tắt): so sánh từng key và báo chưa có Secret, thiếu key, khớp hoặc lệch. Không ghi vào cụm.
-    - Bật APPLY: tạo Secret hoặc cập nhật các key lệch.
-
-    KẾT QUẢ
-    - Từ chối ghi khi còn giá trị rỗng hoặc CHANGE_ME.
-    - Không khởi động lại Pod và không đổi mật khẩu trong database. Hai việc này (khởi động lại Pod, chạy postgres-bootstrap) làm riêng khi cần.
-    - OpenBao đang sealed hoặc không kết nối được thì job dừng, không ghi gì vào cụm.
-
-    YÊU CẦU
-    - Chạy infra/openbao-sync trước để tạo reader k8s-sync (Docker secret k8s_sync_vault).
-    - Credential Jenkins: github-ssh, k3s-secret-sync-kubeconfig.
-  '''.stripIndent().trim())
-  parameters {
-    booleanParam('APPLY', false, 'Ghi Secret postgres-secret trong k3s (mặc định tắt = chỉ kiểm tra)')
-  }
-  definition {
-    cpsScm {
-      scm {
-        git {
-          remote {
-            url('git@github.com:luyenhaidangit/flex-jenkins.git')
-            credentials('github-ssh')
-          }
-          branch('main')
-        }
-      }
-      scriptPath('pipelines/infra/k8s-secret-sync.Jenkinsfile')
-    }
-  }
-}
-
 // Bảng điều khiển sức khoẻ & chuẩn hoá Host Ubuntu theo 4 Stage (RAM/CPU, Swap 4 GiB & sysctl, Ổ đĩa & Docker cache, Dịch vụ nền).
 pipelineJob('infra/host-bootstrap') {
   description('''
@@ -271,44 +158,6 @@ pipelineJob('infra/host-bootstrap') {
         }
       }
       scriptPath('pipelines/infra/host-bootstrap.Jenkinsfile')
-    }
-  }
-}
-
-// Cập nhật code mới nhất của flex-workstation và mọi repo con đã clone trên Host Ubuntu qua pull-all.sh; Jenkinsfile lấy từ repo flex-jenkins.
-pipelineJob('infra/workstation-sync') {
-  description('''
-    Cập nhật code mới nhất của flex-workstation và mọi repo con đã clone trên Host Ubuntu (chạy core/setup/sync-workspace/pull-all.sh).
-
-    CÁCH CHẠY
-    - Tự chạy mỗi ngày một lần theo lịch (khoảng 4 giờ) và bấm Build tay được bất kỳ lúc nào; job không có tham số.
-
-    KẾT QUẢ
-    - Chỉ cập nhật bằng fast-forward (git fetch --prune + git pull --ff-only) dưới quyền chủ sở hữu clone.
-    - Bỏ qua và cảnh báo repo có thay đổi local hoặc chưa được clone (không tự clone repo thiếu, không ghi đè thay đổi local).
-    - Bất kỳ repo nào pull lỗi làm job thất bại để người vận hành kiểm tra.
-
-    YÊU CẦU
-    - Đã cập nhật launcher flex-host-transaction qua job infra/host-ops-sync (APPLY=true).
-    - Bản clone flex-workstation nằm cạnh hoặc bao ngoài flex-environment trên host, cùng chủ sở hữu.
-    - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
-  '''.stripIndent().trim())
-  triggers {
-    cron('H 4 * * *')
-  }
-  definition {
-    cpsScm {
-      scm {
-        git {
-          remote {
-            url('git@github.com:luyenhaidangit/flex-jenkins.git')
-            credentials('github-ssh')
-          }
-          branch('main')
-        }
-      }
-      scriptPath('pipelines/infra/workstation-sync.Jenkinsfile')
-      lightweight(true)
     }
   }
 }
