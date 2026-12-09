@@ -53,7 +53,7 @@ pipelineJob('infra/compose-deploy') {
 // Build và triển khai web chuyennguoidilam: gọi lần lượt infra/compose-deploy (BUILD_ON_SERVER) cho 2 service. Chạy tay.
 pipelineJob('infra/chuyennguoidilam-deploy') {
   description('''
-    Build web Next.js chuyennguoidilam trên host từ commit REPO_REF đã ghim trong flex-environment/docker-compose.app.yml, rồi thay container của cả 2 service.
+    Build web Next.js chuyennguoidilam trên host từ code mới nhất của nhánh main (REPO_REF trong flex-environment/docker-compose.app.yml), rồi thay container của cả 2 service.
 
     CÁCH CHẠY
     - Không có tham số: bấm Build Now.
@@ -61,7 +61,8 @@ pipelineJob('infra/chuyennguoidilam-deploy') {
 
     KẾT QUẢ
     - Service đầu lỗi thì dừng, không chạy service sau. Chi tiết lỗi xem ở lượt compose-deploy tương ứng.
-    - Không tự đổi phiên bản: muốn lên bản mới, sửa REPO_REF (SHA đầy đủ) và tag image của cả 2 service trong flex-environment, push main rồi mới chạy job.
+    - Mỗi service tự lấy SHA mới nhất của main lúc chạy và in ra source_commit trong log compose-deploy. Commit mới trên main giữa 2 service sẽ làm 2 bản lệch nhau; chạy lại job để đồng bộ.
+    - Muốn khoá một phiên bản: đặt REPO_REF là SHA đầy đủ cho cả 2 service trong flex-environment rồi push main.
     - compose-deploy giữ image trước đó với tag flex-rollback/service:<hash> để quay lui.
 
     YÊU CẦU
