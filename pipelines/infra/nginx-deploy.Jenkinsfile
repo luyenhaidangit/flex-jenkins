@@ -30,13 +30,29 @@ pipeline {
             }
         }
 
-        stage('Cập nhật và kiểm tra Nginx') {
+        stage('Pull flex-environment') {
+            steps {
+                script {
+                    hostOps('git-pull')
+                }
+            }
+        }
+
+        stage('Apply Nginx') {
             steps {
                 script {
                     if (!(params.MODE in ['static', 'reload', 'recreate'])) {
                         error('MODE không hợp lệ.')
                     }
-                    hostOps("nginx-deploy ${params.MODE}")
+                    hostOps("nginx-apply ${params.MODE}")
+                }
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                script {
+                    hostOps('nginx-smoke')
                 }
             }
         }

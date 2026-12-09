@@ -18,7 +18,7 @@ case "$ACTION" in
       exit 2
     fi
     ;;
-  nginx-deploy)
+  nginx-deploy|nginx-apply)
     [ "$#" -eq 1 ] && [[ "$1" =~ ^(static|reload|recreate)$ ]] || exit 2
     ;;
   ops-sync|bootstrap)
@@ -308,7 +308,7 @@ EOF
     host_ssh sudo -n /usr/local/sbin/flex-host-transaction install-liquibase < pipelines/infra/install-tools/install-liquibase.sh
     ;;
 
-  compose-deploy|nginx-deploy|openbao-sync|workstation-sync|ops-sync|bootstrap)
+  compose-deploy|nginx-deploy|nginx-apply|openbao-sync|workstation-sync|ops-sync|bootstrap)
     transaction_rc=0
     host_ssh sudo -n /usr/local/sbin/flex-host-transaction "$ACTION" "$@" </dev/null || transaction_rc=$?
     if [ "$transaction_rc" -ne 0 ] && [ "$transaction_rc" -ne 255 ]; then
