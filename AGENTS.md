@@ -3,7 +3,9 @@
 ## Project
 
 `flex-jenkins` là repo quản lý cấu hình Jenkins, Job DSL và Jenkinsfile dùng chung cho hệ thống Flex, được tách dần từ `flex-environment`.
-Trong giai đoạn chuyển tiếp, phần gắn với Docker Compose (`mounts/jenkins/`) và script thao tác host (`jenkins/host-*.sh`) vẫn thuộc `flex-environment` cho tới khi được chuyển giao.
+- Seed Job trên Jenkins (`flex-environment/mounts/jenkins/var/jenkins_home/seeds/seed.groovy`) tải Job DSL (`job-dsl/*.groovy`) và Jenkinsfile (`pipelines/**`) từ `flex-jenkins` (nhánh `main`).
+- Trong giai đoạn chuyển tiếp, phần gắn với Docker Compose (`mounts/jenkins/`) và script thao tác host (`jenkins/host-*.sh`, `jenkins/nginx-deploy-host.sh`, `setup/05-init-host-ops.sh`) vẫn thuộc `flex-environment`.
+- `infra/nginx-deploy`: lấy từ `flex-jenkins/pipelines/infra/nginx-deploy.Jenkinsfile`, giữ nguyên tham số `MODE` (`static|reload|recreate`), gọi `hostOps("nginx-deploy ${params.MODE}")` để chạy `jenkins/nginx-deploy-host.sh` trên host (`flex-environment`).
 
 ## Commands
 
