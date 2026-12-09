@@ -1,7 +1,7 @@
 // Công cụ và đồng bộ dùng chung của Flex (không thuộc khách hàng nào và không phải thao tác dựng/triển khai host trong infra).
 // Mô tả job viết dạng văn bản thuần (Jenkins chưa bật Safe HTML): Tóm tắt, Cách chạy, Kết quả, Yêu cầu.
 folder('common') {
-  displayName('Công cụ chung')
+  displayName('Tools')
   description('''
     Các job công cụ và đồng bộ dùng chung của Flex.
 

@@ -1,7 +1,7 @@
 // Job hạ tầng chung của Flex (không thuộc khách hàng nào).
 // Mô tả job viết dạng văn bản thuần (Jenkins chưa bật Safe HTML): Tóm tắt, Cách chạy, Kết quả, Yêu cầu.
 folder('infra') {
-  displayName('Hạ tầng')
+  displayName('Infrastructure')
   description('''
     Job vận hành hạ tầng dùng chung của Flex, không thuộc khách hàng nào (các công cụ và đồng bộ chung nằm ở folder common).
 
