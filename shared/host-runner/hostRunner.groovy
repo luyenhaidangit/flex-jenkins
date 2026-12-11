@@ -1,7 +1,10 @@
 // Kết nối SSH ra máy chủ Host Ubuntu (ngoài container Jenkins) bằng tài khoản flex-ops để chạy lệnh.
 // Đối số được truyền qua biến môi trường và trích dẫn trong shell.
 def run(String commandLine) {
-    def parts = commandLine.tokenize(' ')
+    def parts = (commandLine ?: '').tokenize(' ')
+    if (!parts) {
+        error('Thiếu hành động host.')
+    }
     run(parts[0], parts.drop(1))
 }
 

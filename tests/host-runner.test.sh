@@ -47,4 +47,54 @@ for code in 75 255; do
   SSH_CODE="$code" bash "$script" compose-deploy portainer PULL_IMAGE >"$temp/log" 2>&1 || rc=$?
   [ "$rc" = "$code" ]
 done
+
+# Kiểm tra nginx-apply, ops-sync, bootstrap
+rm -f "$SSH_CAPTURE"
+if bash "$script" nginx-apply invalid >"$temp/log" 2>&1; then exit 1; fi
+[ ! -e "$SSH_CAPTURE" ]
+bash "$script" nginx-apply reload >"$temp/log" 2>&1
+grep -Fxq 'nginx-apply' "$SSH_CAPTURE"
+grep -Fxq 'reload' "$SSH_CAPTURE"
+
+rm -f "$SSH_CAPTURE"
+if bash "$script" ops-sync invalid >"$temp/log" 2>&1; then exit 1; fi
+[ ! -e "$SSH_CAPTURE" ]
+bash "$script" ops-sync check >"$temp/log" 2>&1
+grep -Fxq 'ops-sync' "$SSH_CAPTURE"
+grep -Fxq 'check' "$SSH_CAPTURE"
+
+rm -f "$SSH_CAPTURE"
+bash "$script" bootstrap apply >"$temp/log" 2>&1
+grep -Fxq 'bootstrap' "$SSH_CAPTURE"
+grep -Fxq 'apply' "$SSH_CAPTURE"
+
+# Kiểm tra HOST_OPS_PORT != 22 và thiếu biến môi trường
+rm -f "$SSH_CAPTURE"
+HOST_OPS_PORT=2222 bash "$script" workstation-sync >"$temp/log" 2>&1
+grep -Fxq '2222' "$SSH_CAPTURE"
+
+if (unset HOST_OPS_KNOWN_HOST; bash "$script" workstation-sync >"$temp/log" 2>&1); then exit 1; fi
+
+# Kiểm tra health phát hiện cả container restarting lẫn unhealthy (không gộp AND)
+cat > "$temp/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *"--filter status=restarting"*) echo 'svc-restarting (Restarting (1) 5 seconds ago)' ;;
+  *"--filter health=unhealthy"*) echo 'svc-unhealthy (Up 2 minutes (unhealthy))' ;;
+  *) echo 'NAMES STATUS IMAGE' ;;
+esac
+EOF
+cat > "$temp/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '200'
+EOF
+chmod 755 "$temp/bin/docker" "$temp/bin/curl"
+
+rm -f "$SSH_CAPTURE"
+rc=0
+bash "$script" health >"$temp/log" 2>&1 || rc=$?
+[ "$rc" -eq 1 ]
+grep -Fq 'svc-restarting' "$temp/log"
+grep -Fq 'svc-unhealthy' "$temp/log"
+
 echo 'SSH: kiểm thử đạt.'

@@ -157,7 +157,10 @@ EOF
     docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}"
     echo
 
-    BAD_CONTAINERS="$(docker ps -a --filter "status=restarting" --filter "health=unhealthy" --format '{{.Names}} ({{.Status}})' || true)"
+    BAD_CONTAINERS="$({
+      docker ps -a --filter "status=restarting" --format '{{.Names}} ({{.Status}})' || true
+      docker ps -a --filter "health=unhealthy" --format '{{.Names}} ({{.Status}})' || true
+    } | awk 'NF && !seen[$0]++')"
     if [ -n "$BAD_CONTAINERS" ]; then
       echo "[THIẾU]  Phát hiện container bất thường:"
       echo "$BAD_CONTAINERS"

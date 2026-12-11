@@ -6,7 +6,6 @@
 - Seed Job trên Jenkins (`flex-environment/mounts/jenkins/var/jenkins_home/seeds/seed.groovy`) tải Job DSL (`job-dsl/*.groovy`) và Jenkinsfile (`pipelines/**`) từ `flex-jenkins` (nhánh `main`).
 - Chia folder Job DSL dùng chung: `common` (`job-dsl/common.groovy`: `install-tools`, `openbao-sync`, `k8s-secret-sync`, `workstation-sync`) và `infra` (`job-dsl/infra.groovy`: `compose-deploy`, `chuyennguoidilam-deploy`, `nginx-deploy`, `host-ops-sync`, `host-bootstrap`).
 - Trong giai đoạn chuyển tiếp, phần gắn với Docker Compose (`mounts/jenkins/`) và script thao tác host (`jenkins/host-*.sh`, `jenkins/nginx-deploy-host.sh`, `setup/05-init-host-ops.sh`) vẫn thuộc `flex-environment`.
-- `infra/nginx-deploy`: lấy từ `flex-jenkins/pipelines/infra/nginx-deploy.Jenkinsfile`, giữ nguyên tham số `MODE` (`static|reload|recreate`), gọi `runOnHost("nginx-apply ${params.MODE}")` để chạy `jenkins/nginx-deploy-host.sh` trên host (`flex-environment`).
 
 ## Commands
 
@@ -14,6 +13,8 @@
 bash tests/host-runner.test.sh
 bash -n shared/host-runner/host-ssh.sh shared/host-runner/run-on-host.sh pipelines/infra/k8s-secret-sync.sh pipelines/infra/install-tools/install-liquibase.sh scripts/03-init-swap.sh
 ```
+
+Khi thêm hoặc sửa action/validation trong `shared/host-runner/`, phải bổ sung hoặc cập nhật test case tương ứng trong `tests/host-runner.test.sh`.
 
 ## Boundaries — NEVER
 
