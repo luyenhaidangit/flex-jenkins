@@ -2,12 +2,12 @@
 # Thực thi từng Stage của job Jenkins infra/host-bootstrap từ bên trong container Jenkins.
 # Thao tác lên Host Ubuntu qua SSH bằng tài khoản flex-ops (không phải root, xem setup/05-init-host-ops.sh); chỉ nâng quyền bằng sudo cho các lệnh đã khai báo.
 # Cần các biến HOST_OPS_HOST, HOST_OPS_PORT, HOST_OPS_KEY (đường dẫn file khoá riêng), HOST_OPS_USER, HOST_OPS_KNOWN_HOST (do Jenkinsfile cấp từ credential).
-# Cách dùng: bash jenkins/host-bootstrap.sh <hành động> [đối số]
+# Cách dùng: bash shared/host-runner/run-on-host.sh <hành động> [đối số]
 # Các giao dịch Compose, Nginx, OpenBao và host ops dùng cùng phần SSH và launcher trên host.
 
 set -euo pipefail
 
-ACTION="${1:?Cách dùng: host-bootstrap.sh <hành động> [đối số]}"
+ACTION="${1:?Cách dùng: run-on-host.sh <hành động> [đối số]}"
 shift
 export LC_ALL=C
 case "$ACTION" in
@@ -28,7 +28,7 @@ case "$ACTION" in
 esac
 DISK_WARN_PCT="${DISK_WARN_PCT:-85}"
 
-# shellcheck source=shared/host-ops/host-ssh.sh
+# shellcheck source=shared/host-runner/host-ssh.sh
 source "$(dirname "${BASH_SOURCE[0]}")/host-ssh.sh"
 
 run_on_host() {

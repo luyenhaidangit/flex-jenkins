@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
-script="$repo/shared/host-ops/host-bootstrap.sh"
+script="$repo/shared/host-runner/run-on-host.sh"
 temp="$(mktemp -d)"
 trap 'rm -rf -- "$temp"' EXIT
 export SSH_CAPTURE="$temp/ssh"

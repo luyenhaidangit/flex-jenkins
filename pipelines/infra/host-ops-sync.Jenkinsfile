@@ -32,14 +32,13 @@ pipeline {
 
         stage('Cập nhật và kiểm tra / áp dụng flex-ops') {
             steps {
-                hostOps(params.APPLY ? 'ops-sync apply' : 'ops-sync check')
+                runOnHost(params.APPLY ? 'ops-sync apply' : 'ops-sync check')
             }
         }
     }
 }
 
-def hostOps(String action) {
-    def parts = action.tokenize(' ')
-    def shared = load 'shared/host-ops/hostOps.groovy'
-    shared.run(parts[0], parts.drop(1))
+def runOnHost(String action) {
+    def runner = load 'shared/host-runner/hostRunner.groovy'
+    runner.run(action)
 }

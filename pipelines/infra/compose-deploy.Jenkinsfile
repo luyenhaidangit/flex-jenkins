@@ -47,8 +47,8 @@ pipeline {
         stage('Triển khai trên host') {
             steps {
                 script {
-                    def hostOps = load 'shared/host-ops/hostOps.groovy'
-                    hostOps.run('compose-deploy', [params.SERVICE, params.DEPLOY_MODE])
+                    def hostRunner = load 'shared/host-runner/hostRunner.groovy'
+                    hostRunner.run('compose-deploy', [params.SERVICE, params.DEPLOY_MODE])
                 }
             }
         }
