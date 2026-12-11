@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Các hành động kiểm tra, cài đặt và xác minh Liquibase trên Host Ubuntu.
+# Được source từ run-on-host.sh (kế thừa set -euo pipefail, host_ssh, run_on_host).
+
+handle_liquibase_action() {
+  local action="$1"
+  case "$action" in
+    check-liquibase)
+      run_on_host <<'EOF'
+set -euo pipefail
+for cmd in java curl tar sha256sum; do
+  command -v "$cmd" >/dev/null || { echo "[THIẾU] Thiếu $cmd trên host." >&2; exit 1; }
+done
+java_version="$(java -version 2>&1 | head -n 1 | cut -d '"' -f 2 | cut -d . -f 1)"
+[[ "$java_version" =~ ^[0-9]+$ ]] && [ "$java_version" -ge 17 ] || { echo '[THIẾU] Liquibase cần Java 17 trở lên.' >&2; exit 1; }
+sudo -n -l /usr/local/sbin/flex-host-transaction install-liquibase >/dev/null
+target=/opt/liquibase/5.0.2
+link=/usr/local/bin/liquibase
+if [ -e "$link" ] || [ -L "$link" ] || [ -e "$target" ]; then
+  [ -L "$link" ] && [ "$(readlink "$link")" = "$target/liquibase" ] && [ -x "$target/liquibase" ] || { echo '[THIẾU] Xung đột bản cài Liquibase.' >&2; exit 1; }
+elif command -v liquibase >/dev/null 2>&1; then
+  echo '[THIẾU] Liquibase khác đã có trong PATH.' >&2; exit 1
+fi
+echo '[OK] Đã kiểm tra điều kiện host; launcher xác minh checksum khi cài.'
+EOF
+      ;;
+
+    verify-liquibase)
+      run_on_host <<'EOF'
+set -euo pipefail
+link=/usr/local/bin/liquibase
+target=/opt/liquibase/5.0.2
+driver="$target/lib/postgresql-42.7.7.jar"
+[ -L "$link" ] && [ "$(readlink "$link")" = "$target/liquibase" ] && [ -x "$link" ]
+printf '%s  %s\n' '157963d60ae66d607e09466e8c0cdf8087e9cb20d0159899ffca96bca2528460' "$driver" | sha256sum --check --status
+output="$("$link" --version 2>&1)"
+printf '%s\n' "$output"
+printf '%s\n' "$output" | grep -F '5.0.2' >/dev/null
+printf '%s\n' "$output" | grep -F 'postgresql-42.7.7.jar' >/dev/null
+echo '[OK] Đã xác minh Liquibase và driver PostgreSQL trên classpath.'
+EOF
+      ;;
+
+    install-liquibase)
+      host_ssh sudo -n /usr/local/sbin/flex-host-transaction install-liquibase < pipelines/infra/install-tools/install-liquibase.sh
+      ;;
+  esac
+}

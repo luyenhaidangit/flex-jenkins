@@ -97,4 +97,17 @@ bash "$script" health >"$temp/log" 2>&1 || rc=$?
 grep -Fq 'svc-restarting' "$temp/log"
 grep -Fq 'svc-unhealthy' "$temp/log"
 
+# Kiểm tra git-pull (run_sudo_launcher) và nginx-smoke (actions/host-checks.sh)
+rm -f "$SSH_CAPTURE"
+bash "$script" git-pull >"$temp/log" 2>&1
+grep -Fxq '/usr/local/sbin/flex-git-pull' "$SSH_CAPTURE"
+
+rc=0
+SSH_CODE=1 bash "$script" git-pull >"$temp/log" 2>&1 || rc=$?
+[ "$rc" -eq 1 ]
+grep -Fq '[THIẾU]' "$temp/log"
+
+bash "$script" nginx-smoke >"$temp/log" 2>&1
+grep -Fq 'HTTP 200' "$temp/log"
+
 echo 'SSH: kiểm thử đạt.'
