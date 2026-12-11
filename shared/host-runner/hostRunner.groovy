@@ -8,7 +8,8 @@ def run(String commandLine) {
     run(parts[0], parts.drop(1))
 }
 
-def run(String action, List<String> args = []) {
+def run(String action, List<String> args) {
+    args = args ?: []
     if (!(action ==~ /[a-z][a-z0-9-]*/) || args.size() > 2 || args.any { !(it ==~ /[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}/) }) {
         error('Hành động hoặc đối số host không hợp lệ.')
     }
