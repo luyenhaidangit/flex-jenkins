@@ -14,7 +14,8 @@ bash tests/host-runner.test.sh
 bash -n shared/host-runner/host-ssh.sh shared/host-runner/run-on-host.sh shared/host-runner/actions/*.sh pipelines/infra/k8s-secret-sync.sh pipelines/infra/install-tools/install-liquibase.sh scripts/03-init-swap.sh
 ```
 
-Khi thêm hoặc sửa action/validation trong `shared/host-runner/`, phải bổ sung hoặc cập nhật test case tương ứng trong `tests/host-runner.test.sh`.
+- Khi thêm hoặc sửa action/validation trong `shared/host-runner/`, phải bổ sung hoặc cập nhật test case tương ứng trong `tests/host-runner.test.sh`.
+- Giữ `shared/host-runner/run-on-host.sh` làm entry point mỏng (validate, helper dùng chung, dispatch); đặt logic theo nhóm hành động trong `shared/host-runner/actions/*.sh` (không dồn nhiều nhóm vào 1 file, không tách vụn mỗi action 1 file) và tái sử dụng `run_sudo_launcher` thay cho lặp mẫu `sudo -n`/bắt mã `255`.
 
 ## Boundaries — NEVER
 
