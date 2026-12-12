@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Các hành động kiểm tra, cài đặt và xác minh Liquibase trên Host Ubuntu.
-# Được source từ run-on-host.sh (kế thừa set -euo pipefail, host_ssh, run_on_host).
+# Thực thi từ Jenkins với credential host-ops; dùng kết nối SSH chung.
 
 handle_liquibase_action() {
   local action="$1"
@@ -51,3 +51,16 @@ EOF
       ;;
   esac
 }
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  set -euo pipefail
+  [ "$#" -eq 1 ] || { echo '[THIẾU] Cần đúng một hành động Liquibase.' >&2; exit 2; }
+  case "$1" in
+    check-liquibase|install-liquibase|verify-liquibase) ;;
+    *) echo "[THIẾU] Hành động Liquibase không hợp lệ: $1" >&2; exit 2 ;;
+  esac
+  # shellcheck source=shared/host-runner/host-ssh.sh
+  source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/shared/host-runner/host-ssh.sh"
+  run_on_host() { host_ssh bash -s --; }
+  handle_liquibase_action "$1"
+fi

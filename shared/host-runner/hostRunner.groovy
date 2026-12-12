@@ -13,12 +13,7 @@ def run(String action, List<String> args) {
     if (!(action ==~ /[a-z][a-z0-9-]*/) || args.size() > 2 || args.any { !(it ==~ /[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}/) }) {
         error('Hành động hoặc đối số host không hợp lệ.')
     }
-    withCredentials([
-        sshUserPrivateKey(credentialsId: 'host-ops-ssh', keyFileVariable: 'HOST_OPS_KEY', usernameVariable: 'HOST_OPS_USER'),
-        string(credentialsId: 'host-ops-host', variable: 'HOST_OPS_HOST'),
-        string(credentialsId: 'host-ops-port', variable: 'HOST_OPS_PORT'),
-        string(credentialsId: 'host-ops-known-host', variable: 'HOST_OPS_KNOWN_HOST')
-    ]) {
+    withHostCredentials {
         withEnv(["HOST_ACTION=${action}", "HOST_ARG_COUNT=${args.size()}",
                  "HOST_ARG_1=${args.size() > 0 ? args[0] : ''}", "HOST_ARG_2=${args.size() > 1 ? args[1] : ''}"]) {
             sh '''
@@ -29,6 +24,17 @@ def run(String action, List<String> args) {
                 esac
             '''
         }
+    }
+}
+
+def withHostCredentials(Closure body) {
+    withCredentials([
+        sshUserPrivateKey(credentialsId: 'host-ops-ssh', keyFileVariable: 'HOST_OPS_KEY', usernameVariable: 'HOST_OPS_USER'),
+        string(credentialsId: 'host-ops-host', variable: 'HOST_OPS_HOST'),
+        string(credentialsId: 'host-ops-port', variable: 'HOST_OPS_PORT'),
+        string(credentialsId: 'host-ops-known-host', variable: 'HOST_OPS_KNOWN_HOST')
+    ]) {
+        body()
     }
 }
 return this

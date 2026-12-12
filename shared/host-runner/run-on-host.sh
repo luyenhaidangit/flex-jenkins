@@ -31,8 +31,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/host-ssh.sh"
 # shellcheck source=shared/host-runner/actions/host-checks.sh
 source "$SCRIPT_DIR/actions/host-checks.sh"
-# shellcheck source=pipelines/infra/install-tools/liquibase/liquibase-actions.sh
-source "$SCRIPT_DIR/../../pipelines/infra/install-tools/liquibase/liquibase-actions.sh"
 
 run_on_host() {
   host_ssh bash -s --
@@ -79,10 +77,6 @@ case "$ACTION" in
 
   memory|swap-check|disk-check|disk-prune|health|nginx-smoke)
     handle_host_check_action "$ACTION"
-    ;;
-
-  check-liquibase|verify-liquibase|install-liquibase)
-    handle_liquibase_action "$ACTION"
     ;;
 
   compose-deploy|nginx-deploy|nginx-apply|openbao-sync|workstation-sync|ops-sync|bootstrap)
