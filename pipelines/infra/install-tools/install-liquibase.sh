@@ -23,6 +23,25 @@ if ! command -v java >/dev/null 2>&1; then
 fi
 java_version="$(java -version 2>&1 | head -n 1 | cut -d '"' -f 2 | cut -d . -f 1)"
 [[ "$java_version" =~ ^[0-9]+$ ]] && [ "$java_version" -ge 17 ] || { echo '[THIẾU] Java hiện có không tương thích; Liquibase cần Java 17 trở lên.' >&2; exit 1; }
+# Khôi phục trường hợp đã chuyển thư mục nhưng bị ngắt trước khi tạo symlink.
+if [ ! -e "$link" ] && [ ! -L "$link" ] && [ -d "$target" ] && [ ! -L "$target" ]; then
+  command -v liquibase >/dev/null 2>&1 && { echo '[THIẾU] Liquibase khác đã có trong PATH.' >&2; exit 1; }
+  driver="$target/lib/postgresql-${driver_version}.jar"
+  [ -f "$driver" ] && [ ! -L "$driver" ] && printf '%s  %s\n' "$driver_checksum" "$driver" | sha256sum --check --status || { echo '[THIẾU] Không thể xác minh driver của bản cài dở.' >&2; exit 1; }
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  curl --fail --location --silent --show-error "$url" -o "$tmp/liquibase.tar.gz"
+  printf '%s  %s\n' "$checksum" "$tmp/liquibase.tar.gz" | sha256sum --check --status
+  mkdir "$tmp/extracted"
+  tar -xzf "$tmp/liquibase.tar.gz" -C "$tmp/extracted"
+  mkdir -p "$tmp/extracted/lib"
+  install -m 644 "$driver" "$tmp/extracted/lib/postgresql-${driver_version}.jar"
+  diff -qr --no-dereference "$tmp/extracted" "$target" >/dev/null || { echo '[THIẾU] Bản cài dở không khớp gói Liquibase đã xác minh.' >&2; exit 1; }
+  [ -x "$target/liquibase" ] || { echo '[THIẾU] Liquibase không có quyền thực thi.' >&2; exit 1; }
+  ln -s "$target/liquibase" "$link"
+  echo '[OK] Đã khôi phục symlink Liquibase từ bản cài đã xác minh.'
+  exit 0
+fi
 if [ -e "$link" ] || [ -L "$link" ] || [ -e "$target" ]; then
   if [ -L "$link" ] && [ "$(readlink "$link")" = "$target/liquibase" ] && [ -x "$target/liquibase" ]; then
     driver="$target/lib/postgresql-${driver_version}.jar"

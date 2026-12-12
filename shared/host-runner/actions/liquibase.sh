@@ -8,15 +8,20 @@ handle_liquibase_action() {
     check-liquibase)
       run_on_host <<'EOF'
 set -euo pipefail
-for cmd in java curl tar sha256sum; do
+for cmd in curl tar sha256sum diff; do
   command -v "$cmd" >/dev/null || { echo "[THIẾU] Thiếu $cmd trên host." >&2; exit 1; }
 done
-java_version="$(java -version 2>&1 | head -n 1 | cut -d '"' -f 2 | cut -d . -f 1)"
-[[ "$java_version" =~ ^[0-9]+$ ]] && [ "$java_version" -ge 17 ] || { echo '[THIẾU] Liquibase cần Java 17 trở lên.' >&2; exit 1; }
+if command -v java >/dev/null 2>&1; then
+  java_version="$(java -version 2>&1 | head -n 1 | cut -d '"' -f 2 | cut -d . -f 1)"
+  [[ "$java_version" =~ ^[0-9]+$ ]] && [ "$java_version" -ge 17 ] || { echo '[THIẾU] Liquibase cần Java 17 trở lên.' >&2; exit 1; }
+else
+  command -v apt-get >/dev/null || { echo '[THIẾU] Cần apt-get để cài OpenJDK 17.' >&2; exit 1; }
+  echo '[THIẾU] Chưa có Java; bước cài sẽ cài OpenJDK 17.'
+fi
 sudo -n -l /usr/local/sbin/flex-host-transaction install-liquibase >/dev/null
 target=/opt/liquibase/5.0.2
 link=/usr/local/bin/liquibase
-if [ -e "$link" ] || [ -L "$link" ] || [ -e "$target" ]; then
+if [ -e "$link" ] || [ -L "$link" ]; then
   [ -L "$link" ] && [ "$(readlink "$link")" = "$target/liquibase" ] && [ -x "$target/liquibase" ] || { echo '[THIẾU] Xung đột bản cài Liquibase.' >&2; exit 1; }
 elif command -v liquibase >/dev/null 2>&1; then
   echo '[THIẾU] Liquibase khác đã có trong PATH.' >&2; exit 1

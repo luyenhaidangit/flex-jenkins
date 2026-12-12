@@ -110,4 +110,29 @@ grep -Fq '[THIẾU]' "$temp/log"
 bash "$script" nginx-smoke >"$temp/log" 2>&1
 grep -Fq 'HTTP 200' "$temp/log"
 
+# Kiểm tra script kiểm tra host với Java thiếu, Java cũ và bản cài dở.
+source shared/host-runner/actions/liquibase.sh
+run_on_host() { cat > "$temp/check-liquibase.sh"; }
+handle_liquibase_action check-liquibase
+sed -i "s@/opt/liquibase/5.0.2@$temp/target@g; s@/usr/local/bin/liquibase@$temp/link@g" "$temp/check-liquibase.sh"
+cat > "$temp/precheck-env" <<'EOF'
+command() {
+  if [ "$1" = -v ] && [ "$2" = java ]; then [ "${TEST_JAVA:-missing}" != missing ]; return; fi
+  if [ "$1" = -v ] && [ "$2" = apt-get ]; then [ "${TEST_APT:-yes}" = yes ]; return; fi
+  builtin command "$@"
+}
+java() { printf 'openjdk version "%s"\n' "$TEST_JAVA" >&2; }
+sudo() { return 0; }
+export -f command java sudo
+EOF
+source "$temp/precheck-env"
+TEST_JAVA=missing TEST_APT=yes bash "$temp/check-liquibase.sh" > "$temp/log" 2>&1
+if TEST_JAVA=missing TEST_APT=no bash "$temp/check-liquibase.sh" > "$temp/log" 2>&1; then exit 1; fi
+if TEST_JAVA=11 TEST_APT=yes bash "$temp/check-liquibase.sh" > "$temp/log" 2>&1; then exit 1; fi
+TEST_JAVA=17 TEST_APT=yes bash "$temp/check-liquibase.sh" > "$temp/log" 2>&1
+mkdir "$temp/target"
+TEST_JAVA=17 TEST_APT=yes bash "$temp/check-liquibase.sh" > "$temp/log" 2>&1
+unset -f command java sudo
+
 echo 'SSH: kiểm thử đạt.'
+
