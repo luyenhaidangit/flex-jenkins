@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kiểm tra bộ nhớ Host Ubuntu (RAM, Swap, đĩa, top tiến trình/container) và cấu hình Swap 4 GiB bền vững qua reboot.
-# Cách dùng: sudo bash setup/03-init-swap.sh            # kiểm tra bộ nhớ, thiếu thì tạo /swapfile 4 GiB + /etc/fstab + vm.swappiness=10
-#            bash setup/03-init-swap.sh --check         # chỉ đọc và in báo cáo bộ nhớ/swap, không thay đổi gì (exit 1 nếu chưa đạt)
+# Cách dùng: sudo bash setup/init-swap.sh            # kiểm tra bộ nhớ, thiếu thì tạo /swapfile 4 GiB + /etc/fstab + vm.swappiness=10
+#            bash setup/init-swap.sh --check         # chỉ đọc và in báo cáo bộ nhớ/swap, không thay đổi gì (exit 1 nếu chưa đạt)
 # Biến môi trường tuỳ chọn: SWAP_FILE (mặc định /swapfile), SWAP_SIZE_MB (mặc định 4096), SWAPPINESS (mặc định 10).
 # Chạy lại nhiều lần an toàn (idempotent). Trên WSL2 chỉ in báo cáo bộ nhớ, không tạo /swapfile (WSL2 quản lý qua .wslconfig).
 # Tương thích k3s: k3s mặc định đặt --fail-swap-on=false cho kubelet nên bật Swap trên host không chặn k3s khởi động.
@@ -222,7 +222,7 @@ fi
 
 if [ "$MISSING" -ne 0 ]; then
   if [ -n "$CHECK_ONLY" ]; then
-    echo ">> Chưa đạt đủ cấu hình Swap. Chạy 'sudo bash setup/03-init-swap.sh' để thiết lập." >&2
+    echo ">> Chưa đạt đủ cấu hình Swap. Chạy 'sudo bash setup/init-swap.sh' để thiết lập." >&2
   fi
   exit 1
 fi
