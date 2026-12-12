@@ -155,7 +155,7 @@ pipelineJob('infra/host-ops-sync') {
           branch('main')
         }
       }
-      scriptPath('pipelines/infra/host-ops-sync.Jenkinsfile')
+      scriptPath('pipelines/infra/host-ops-sync/Jenkinsfile')
     }
   }
 }
