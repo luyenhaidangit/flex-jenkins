@@ -44,10 +44,10 @@ pipeline {
             steps {
                 script {
                     if (params.APPLY_SWAP) {
-                        hostOps('bootstrap apply')
+                        runOnHost('bootstrap apply')
                     } else {
                         catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
-                            hostOps('bootstrap check')
+                            runOnHost('bootstrap check')
                         }
                     }
                 }
@@ -56,7 +56,7 @@ pipeline {
 
         stage('1. Host & Memory') {
             steps {
-                hostOps('memory')
+                runOnHost('memory')
             }
         }
 
@@ -64,7 +64,7 @@ pipeline {
             when { expression { !params.APPLY_SWAP } }
             steps {
                 catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
-                    hostOps('swap-check')
+                    runOnHost('swap-check')
                 }
             }
         }
@@ -73,10 +73,10 @@ pipeline {
             steps {
                 script {
                     if (params.PRUNE_DOCKER) {
-                        hostOps('disk-prune')
+                        runOnHost('disk-prune')
                     } else {
                         catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
-                            hostOps('disk-check')
+                            runOnHost('disk-check')
                         }
                     }
                 }
@@ -86,15 +86,14 @@ pipeline {
         stage('4. Platform Health') {
             steps {
                 catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
-                    hostOps('health')
+                    runOnHost('health')
                 }
             }
         }
     }
 }
 
-def hostOps(String action) {
-    def parts = action.tokenize(' ')
-    def shared = load 'shared/host-ops/hostOps.groovy'
-    shared.run(parts[0], parts.drop(1))
+def runOnHost(String action) {
+    def runner = load 'shared/host-runner/hostRunner.groovy'
+    runner.run(action)
 }

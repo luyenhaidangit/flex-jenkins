@@ -33,7 +33,7 @@ pipeline {
         stage('Pull flex-environment') {
             steps {
                 script {
-                    hostOps('git-pull')
+                    runOnHost('git-pull')
                 }
             }
         }
@@ -44,7 +44,7 @@ pipeline {
                     if (!(params.MODE in ['static', 'reload', 'recreate'])) {
                         error('MODE không hợp lệ.')
                     }
-                    hostOps("nginx-apply ${params.MODE}")
+                    runOnHost("nginx-apply ${params.MODE}")
                 }
             }
         }
@@ -52,15 +52,14 @@ pipeline {
         stage('Smoke Test') {
             steps {
                 script {
-                    hostOps('nginx-smoke')
+                    runOnHost('nginx-smoke')
                 }
             }
         }
     }
 }
 
-def hostOps(String action) {
-    def parts = action.tokenize(' ')
-    def shared = load 'shared/host-ops/hostOps.groovy'
-    shared.run(parts[0], parts.drop(1))
+def runOnHost(String action) {
+    def runner = load 'shared/host-runner/hostRunner.groovy'
+    runner.run(action)
 }

@@ -6,14 +6,16 @@
 - Seed Job trên Jenkins (`flex-environment/mounts/jenkins/var/jenkins_home/seeds/seed.groovy`) tải Job DSL (`job-dsl/*.groovy`) và Jenkinsfile (`pipelines/**`) từ `flex-jenkins` (nhánh `main`).
 - Chia folder Job DSL dùng chung: `common` (`job-dsl/common.groovy`: `install-tools`, `openbao-sync`, `k8s-secret-sync`, `workstation-sync`) và `infra` (`job-dsl/infra.groovy`: `compose-deploy`, `chuyennguoidilam-deploy`, `nginx-deploy`, `host-ops-sync`, `host-bootstrap`).
 - Trong giai đoạn chuyển tiếp, phần gắn với Docker Compose (`mounts/jenkins/`) và script thao tác host (`jenkins/host-*.sh`, `jenkins/nginx-deploy-host.sh`, `setup/05-init-host-ops.sh`) vẫn thuộc `flex-environment`.
-- `infra/nginx-deploy`: lấy từ `flex-jenkins/pipelines/infra/nginx-deploy.Jenkinsfile`, giữ nguyên tham số `MODE` (`static|reload|recreate`), gọi `hostOps("nginx-deploy ${params.MODE}")` để chạy `jenkins/nginx-deploy-host.sh` trên host (`flex-environment`).
 
 ## Commands
 
 ```bash
-bash tests/host-bootstrap.test.sh
-bash -n shared/host-ops/host-ssh.sh shared/host-ops/host-bootstrap.sh pipelines/infra/k8s-secret-sync.sh pipelines/infra/install-tools/install-liquibase.sh scripts/03-init-swap.sh
+bash tests/host-runner.test.sh
+bash -n shared/host-runner/host-ssh.sh shared/host-runner/run-on-host.sh shared/host-runner/actions/*.sh pipelines/infra/k8s-secret-sync.sh pipelines/infra/install-tools/install-liquibase.sh scripts/03-init-swap.sh
 ```
+
+- Khi thêm hoặc sửa action/validation trong `shared/host-runner/`, phải bổ sung hoặc cập nhật test case tương ứng trong `tests/host-runner.test.sh`.
+- Giữ `shared/host-runner/run-on-host.sh` làm entry point mỏng (validate, helper dùng chung, dispatch); đặt logic theo nhóm hành động trong `shared/host-runner/actions/*.sh` (không dồn nhiều nhóm vào 1 file, không tách vụn mỗi action 1 file) và tái sử dụng `run_sudo_launcher` thay cho lặp mẫu `sudo -n`/bắt mã `255`.
 
 ## Boundaries — NEVER
 
@@ -24,5 +26,5 @@ bash -n shared/host-ops/host-ssh.sh shared/host-ops/host-bootstrap.sh pipelines/
 
 Dừng lại và hỏi trước khi thực hiện nếu task chạm tới một trong các điểm sau:
 - Chuyển `seed.groovy` hoặc cấu hình JCasC sang đọc job từ `flex-jenkins`.
-- Đổi tên job, thư mục job trên Jenkins hoặc tham số pipeline làm ảnh hưởng trigger, webhook hay `hostOps`.
+- Đổi tên job, thư mục job trên Jenkins hoặc tham số pipeline làm ảnh hưởng trigger, webhook hay `runOnHost` (`hostRunner`).
 - Tách một job đang phụ thuộc trực tiếp vào `flex-environment/jenkins/shared/` hoặc script trên host Ubuntu.

@@ -27,14 +27,13 @@ pipeline {
 
         stage('Cập nhật workstation và các repo con') {
             steps {
-                hostOps('workstation-sync')
+                runOnHost('workstation-sync')
             }
         }
     }
 }
 
-def hostOps(String action) {
-    def parts = action.tokenize(' ')
-    def shared = load 'shared/host-ops/hostOps.groovy'
-    shared.run(parts[0], parts.drop(1))
+def runOnHost(String action) {
+    def runner = load 'shared/host-runner/hostRunner.groovy'
+    runner.run(action)
 }

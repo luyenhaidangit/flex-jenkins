@@ -29,8 +29,8 @@ pipeline {
             when { expression { params.INSTALL_LIQUIBASE } }
             steps {
                 script {
-                    def hostOps = load 'shared/host-ops/hostOps.groovy'
-                    hostOps.run('check-liquibase')
+                    def hostRunner = load 'shared/host-runner/hostRunner.groovy'
+                    hostRunner.run('check-liquibase')
                 }
             }
         }
@@ -38,8 +38,8 @@ pipeline {
             when { expression { params.INSTALL_LIQUIBASE } }
             steps {
                 script {
-                    def hostOps = load 'shared/host-ops/hostOps.groovy'
-                    hostOps.run('install-liquibase')
+                    def hostRunner = load 'shared/host-runner/hostRunner.groovy'
+                    hostRunner.run('install-liquibase')
                 }
             }
         }
@@ -47,8 +47,8 @@ pipeline {
             when { expression { params.INSTALL_LIQUIBASE } }
             steps {
                 script {
-                    def hostOps = load 'shared/host-ops/hostOps.groovy'
-                    hostOps.run('verify-liquibase')
+                    def hostRunner = load 'shared/host-runner/hostRunner.groovy'
+                    hostRunner.run('verify-liquibase')
                 }
             }
         }
