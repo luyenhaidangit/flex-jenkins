@@ -7,7 +7,7 @@ folder('infra') {
 
     - nginx-deploy: áp dụng thay đổi Nginx lên Host Ubuntu.
     - host-bootstrap: kiểm tra sức khoẻ và chuẩn hoá Host Ubuntu.
-    - host-ops-sync: cập nhật tài khoản vận hành flex-ops trên host.
+    - jenkins-host-access: cập nhật tài khoản vận hành flex-ops trên host.
     - compose-deploy: triển khai dịch vụ Docker Compose trong project flex-platform lên production.
     - chuyennguoidilam-deploy: build và triển khai web chuyennguoidilam (2 service) qua compose-deploy.
   '''.stripIndent().trim())
@@ -125,13 +125,13 @@ pipelineJob('infra/nginx-deploy') {
 }
 
 // Cập nhật tài khoản vận hành host flex-ops (launcher, sudoers) sau khi setup/05-init-host-ops.sh đổi; Jenkinsfile lấy từ repo flex-jenkins. Chạy tay.
-pipelineJob('infra/host-ops-sync') {
+pipelineJob('infra/jenkins-host-access') {
+  displayName('Kiểm tra và cập nhật quyền Jenkins trên host')
   description('''
     Chạy lại setup/05-init-host-ops.sh trên host để kiểm tra hoặc cập nhật tài khoản vận hành flex-ops (launcher, sudoers).
 
     CÁCH CHẠY
-    - Mặc định (APPLY tắt): chỉ kiểm tra bằng --check, không ghi gì lên host.
-    - Bật APPLY: chạy --keep-key, giữ khoá đang có và ghi lại launcher, sudoers.
+    - Chạy Build để cập nhật checkout, giữ khoá SSH hiện có, áp dụng launcher và sudoers rồi kiểm tra lại.
 
     KẾT QUẢ
     - Job không tự cài launcher lần đầu được.
@@ -141,9 +141,6 @@ pipelineJob('infra/host-ops-sync') {
     - Launcher flex-host-ops đã cài tay một lần: sudo bash setup/05-init-host-ops.sh --keep-key.
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
   '''.stripIndent().trim())
-  parameters {
-    booleanParam('APPLY', false, 'Chạy --keep-key ghi lại launcher và sudoers (mặc định tắt = chỉ kiểm tra)')
-  }
   definition {
     cpsScm {
       scm {
@@ -155,7 +152,7 @@ pipelineJob('infra/host-ops-sync') {
           branch('main')
         }
       }
-      scriptPath('pipelines/infra/host-ops-sync/Jenkinsfile')
+      scriptPath('pipelines/infra/jenkins-host-access/Jenkinsfile')
     }
   }
 }

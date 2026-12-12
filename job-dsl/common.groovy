@@ -26,7 +26,7 @@ pipelineJob('common/install-tools') {
 
     YÊU CẦU
     - Java 17 trở lên hoặc apt-get để cài OpenJDK 17, launcher giao dịch và credential host-ops-*.
-    - Khi script thay đổi, cập nhật checksum trong flex-environment/setup/05-init-host-ops.sh, rồi chạy infra/host-ops-sync với APPLY=true.
+    - Khi script thay đổi, cập nhật checksum trong flex-environment/setup/05-init-host-ops.sh, rồi chạy infra/jenkins-host-access.
   '''.stripIndent().trim())
   parameters {
     booleanParam('INSTALL_LIQUIBASE', false, 'Cài và kiểm tra Liquibase trên host')
@@ -135,7 +135,7 @@ pipelineJob('common/workstation-sync') {
     - Bất kỳ repo nào pull lỗi làm job thất bại để người vận hành kiểm tra.
 
     YÊU CẦU
-    - Đã cập nhật launcher flex-host-transaction qua job infra/host-ops-sync (APPLY=true).
+    - Đã cập nhật launcher flex-host-transaction qua job infra/jenkins-host-access.
     - Bản clone flex-workstation nằm cạnh hoặc bao ngoài flex-environment trên host, cùng chủ sở hữu.
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
   '''.stripIndent().trim())
