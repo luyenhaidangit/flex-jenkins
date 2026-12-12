@@ -135,4 +135,3 @@ TEST_JAVA=17 TEST_APT=yes bash "$temp/check-liquibase.sh" > "$temp/log" 2>&1
 unset -f command java sudo
 
 echo 'SSH: kiểm thử đạt.'
-
