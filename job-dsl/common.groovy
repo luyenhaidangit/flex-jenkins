@@ -25,8 +25,8 @@ pipelineJob('common/install-tools') {
     - Jenkins gửi script qua SSH; host đối chiếu checksum đã cài trong launcher.
 
     YÊU CẦU
-    - Java 17 trở lên trên host, launcher giao dịch và credential host-ops-*.
-    - Khi script thay đổi, chạy infra/host-ops-sync với APPLY=true trước khi chạy job.
+    - Java 17 trở lên hoặc apt-get để cài OpenJDK 17, launcher giao dịch và credential host-ops-*.
+    - Khi script thay đổi, cập nhật checksum trong flex-environment/setup/05-init-host-ops.sh, rồi chạy infra/host-ops-sync với APPLY=true.
   '''.stripIndent().trim())
   parameters {
     booleanParam('INSTALL_LIQUIBASE', false, 'Cài và kiểm tra Liquibase trên host')

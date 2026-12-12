@@ -14,6 +14,15 @@ if [ "$(id -u)" -ne 0 ]; then
   echo '[THIẾU] Cần quyền root để cài Liquibase trên host.' >&2
   exit 1
 fi
+if ! command -v java >/dev/null 2>&1; then
+  command -v apt-get >/dev/null 2>&1 || { echo '[THIẾU] Không có apt-get để cài OpenJDK 17.' >&2; exit 1; }
+  echo '[CÀI] OpenJDK 17 cần thiết cho Liquibase.'
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y --no-install-recommends openjdk-17-jre-headless
+fi
+java_version="$(java -version 2>&1 | head -n 1 | cut -d '"' -f 2 | cut -d . -f 1)"
+[[ "$java_version" =~ ^[0-9]+$ ]] && [ "$java_version" -ge 17 ] || { echo '[THIẾU] Java hiện có không tương thích; Liquibase cần Java 17 trở lên.' >&2; exit 1; }
 if [ -e "$link" ] || [ -L "$link" ] || [ -e "$target" ]; then
   if [ -L "$link" ] && [ "$(readlink "$link")" = "$target/liquibase" ] && [ -x "$target/liquibase" ]; then
     driver="$target/lib/postgresql-${driver_version}.jar"
@@ -36,10 +45,6 @@ if [ -e "$link" ] || [ -L "$link" ] || [ -e "$target" ]; then
 fi
 if command -v liquibase >/dev/null 2>&1; then
   echo '[THIẾU] Liquibase đã có trong PATH; không tự ghi đè.' >&2
-  exit 1
-fi
-if ! command -v java >/dev/null 2>&1; then
-  echo '[THIẾU] Cần cài Java trên host trước khi cài Liquibase.' >&2
   exit 1
 fi
 tmp="$(mktemp -d)"
