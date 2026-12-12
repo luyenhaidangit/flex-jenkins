@@ -47,7 +47,7 @@ EOF
       ;;
 
     install-liquibase)
-      host_ssh sudo -n /usr/local/sbin/flex-host-transaction install-liquibase < pipelines/infra/install-tools/install-liquibase.sh
+      host_ssh sudo -n /usr/local/sbin/flex-host-transaction install-liquibase < pipelines/infra/install-tools/liquibase/install-liquibase.sh
       ;;
   esac
 }

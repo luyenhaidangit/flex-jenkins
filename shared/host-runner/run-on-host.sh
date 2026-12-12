@@ -31,8 +31,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/host-ssh.sh"
 # shellcheck source=shared/host-runner/actions/host-checks.sh
 source "$SCRIPT_DIR/actions/host-checks.sh"
-# shellcheck source=shared/host-runner/actions/liquibase.sh
-source "$SCRIPT_DIR/actions/liquibase.sh"
+# shellcheck source=pipelines/infra/install-tools/liquibase/liquibase-actions.sh
+source "$SCRIPT_DIR/../../pipelines/infra/install-tools/liquibase/liquibase-actions.sh"
 
 run_on_host() {
   host_ssh bash -s --

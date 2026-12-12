@@ -34,7 +34,7 @@ sed -e "s@target=\"/opt/liquibase/\$version\"@target=\"$temp/target\"@" \
     -e "s@link='/usr/local/bin/liquibase'@link='$temp/link'@" \
     -e "s@checksum='10356bea9dc57868a57fc3af88ad471f5027d67ad1f5fc88a9c2221401cbae23'@checksum='$archive_sha'@" \
     -e "s@driver_checksum='157963d60ae66d607e09466e8c0cdf8087e9cb20d0159899ffca96bca2528460'@driver_checksum='$driver_sha'@" \
-    "$repo/pipelines/infra/install-tools/install-liquibase.sh" > "$temp/installer"
+    "$repo/pipelines/infra/install-tools/liquibase/install-liquibase.sh" > "$temp/installer"
 bash "$temp/installer" > "$temp/log" 2>&1
 [ -L "$temp/link" ] && [ "$(readlink "$temp/link")" = "$temp/target/liquibase" ]
 rm "$temp/link"

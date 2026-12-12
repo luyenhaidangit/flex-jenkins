@@ -12,7 +12,7 @@ export HOST_OPS_KEY="$temp/key" HOST_OPS_KNOWN_HOST='ssh-ed25519 fixture-key'
 cat > "$temp/ssh-command" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$SSH_CAPTURE"
-if [ "${*: -1}" = install-liquibase ]; then cat > "$SSH_CAPTURE.stdin"; fi
+if [ "${*: -1}" = install-liquibase ] || [ "${*: -3}" = "bash -s --" ]; then cat > "$SSH_CAPTURE.stdin"; fi
 exit "${SSH_CODE:-0}"
 EOF
 mkdir "$temp/bin"
@@ -33,7 +33,11 @@ grep -Fxq 'portainer' "$SSH_CAPTURE"
 if grep -q 'fixture-key' "$temp/log"; then exit 1; fi
 bash "$script" install-liquibase >"$temp/log" 2>&1
 grep -Fxq 'install-liquibase' "$SSH_CAPTURE"
-cmp "$SSH_CAPTURE.stdin" pipelines/infra/install-tools/install-liquibase.sh
+cmp "$SSH_CAPTURE.stdin" pipelines/infra/install-tools/liquibase/install-liquibase.sh
+bash "$script" check-liquibase >"$temp/log" 2>&1
+grep -Fq 'Cần apt-get để cài OpenJDK 17' "$SSH_CAPTURE.stdin"
+bash "$script" verify-liquibase >"$temp/log" 2>&1
+grep -Fq 'Đã xác minh Liquibase và driver PostgreSQL' "$SSH_CAPTURE.stdin"
 
 rm -f "$SSH_CAPTURE"
 if bash "$script" workstation-sync extra >"$temp/log" 2>&1; then exit 1; fi
@@ -111,7 +115,7 @@ bash "$script" nginx-smoke >"$temp/log" 2>&1
 grep -Fq 'HTTP 200' "$temp/log"
 
 # Kiểm tra script kiểm tra host với Java thiếu, Java cũ và bản cài dở.
-source shared/host-runner/actions/liquibase.sh
+source pipelines/infra/install-tools/liquibase/liquibase-actions.sh
 run_on_host() { cat > "$temp/check-liquibase.sh"; }
 handle_liquibase_action check-liquibase
 sed -i "s@/opt/liquibase/5.0.2@$temp/target@g; s@/usr/local/bin/liquibase@$temp/link@g" "$temp/check-liquibase.sh"
