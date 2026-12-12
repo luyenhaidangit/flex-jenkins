@@ -2,7 +2,7 @@
 // Tự chạy khi main có commit mới (poll ~5 phút, không cần webhook vào Jenkins) và mỗi ngày một lần để gia hạn token vận hành (token đồng bộ chỉ sống 30 ngày);
 // vẫn bấm Build tay được. Job cập nhật clone và đồng bộ OpenBao trong cùng giao dịch trên host.
 // Không nhập token: token đồng bộ nằm trong .secrets/ của host (do `sudo bash scripts/bao-init.sh --setup` tạo), Jenkins chỉ SSH tới host bằng tài khoản flex-ops
-// và gọi launcher flex-host-transaction; xem setup/05-init-host-ops.sh. Cần OpenBao đã unseal, nếu sealed thì job lỗi, unseal rồi chạy lại.
+// và gọi launcher flex-host-transaction; xem setup/init-host-ops.sh. Cần OpenBao đã unseal, nếu sealed thì job lỗi, unseal rồi chạy lại.
 pipeline {
     agent { label 'master' }
 

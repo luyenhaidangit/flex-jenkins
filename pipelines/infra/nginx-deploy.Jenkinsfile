@@ -1,7 +1,7 @@
 // Áp dụng thay đổi Nginx trên Host Ubuntu từ Jenkins (folder Hạ tầng). Chạy tay (Build with Parameters) sau khi push main.
 // MODE: static = chỉ git pull (đủ khi chỉ đổi html/); reload = nginx -t + nginx -s reload (đổi sites/ hoặc snippets/, không gián đoạn);
 //       recreate = restart.sh nginx (bắt buộc khi đổi default.conf, docker-compose.nginx.yml hoặc NGINX_ENV; gián đoạn ngắn).
-// Thao tác lên host đi qua SSH bằng tài khoản flex-ops (không phải root) với credential host-ops-*; xem setup/05-init-host-ops.sh.
+// Thao tác lên host đi qua SSH bằng tài khoản flex-ops (không phải root) với credential host-ops-*; xem setup/init-host-ops.sh.
 pipeline {
     agent { label 'master' }
 

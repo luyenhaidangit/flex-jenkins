@@ -2,7 +2,7 @@
 // Mặc định (kể cả lịch chạy tự động hàng ngày): CHỈ ĐỌC & KIỂM TRA, không sửa máy chủ; mục nào chưa đạt thì đánh dấu Stage cảnh báo
 // nhưng vẫn chạy hết các Stage sau để bạn nhìn trọn vẹn bức tranh sức khoẻ máy chủ trong một lần chạy.
 // Khi cần thiết lập Swap 4 GiB hoặc dọn cache Docker trên ổ 38 GB: bấm Build with Parameters và bật tham số tương ứng.
-// Thao tác lên host đi qua SSH bằng tài khoản flex-ops (không phải root) với credential host-ops-*; xem setup/05-init-host-ops.sh.
+// Thao tác lên host đi qua SSH bằng tài khoản flex-ops (không phải root) với credential host-ops-*; xem setup/init-host-ops.sh.
 pipeline {
     agent { label 'master' }
 

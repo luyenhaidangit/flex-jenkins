@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Điểm vào điều phối thao tác lên Host Ubuntu qua SSH bằng tài khoản flex-ops (không phải root, xem setup/05-init-host-ops.sh).
+# Điểm vào điều phối thao tác lên Host Ubuntu qua SSH bằng tài khoản flex-ops (không phải root, xem setup/init-host-ops.sh).
 # Cần các biến HOST_OPS_HOST, HOST_OPS_PORT, HOST_OPS_KEY (đường dẫn file khoá riêng), HOST_OPS_USER, HOST_OPS_KNOWN_HOST (do Jenkinsfile cấp từ credential).
 # Cách dùng: bash shared/host-runner/run-on-host.sh <hành động> [đối số]
 
@@ -71,7 +71,7 @@ case "$ACTION" in
   git-pull)
     # Cập nhật bản clone flex-environment trên host (launcher root-owned chạy git pull --ff-only bằng chủ sở hữu clone).
     run_sudo_launcher \
-      "[THIẾU]  Không cập nhật được bản clone trên host (git pull --ff-only thất bại hoặc 'flex-git-pull' bị từ chối quyền, mã %d); chạy 'sudo bash setup/05-init-host-ops.sh --check' và 'git -C <clone> status' trên host." \
+      "[THIẾU]  Không cập nhật được bản clone trên host (git pull --ff-only thất bại hoặc 'flex-git-pull' bị từ chối quyền, mã %d); chạy 'sudo bash setup/init-host-ops.sh --check' và 'git -C <clone> status' trên host." \
       /usr/local/sbin/flex-git-pull
     ;;
 

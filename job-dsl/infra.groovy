@@ -26,7 +26,7 @@ pipelineJob('infra/compose-deploy') {
     - Chờ khóa checkout dùng chung và kiểm tra dependency, image và trạng thái service.
 
     YÊU CẦU
-    - Launcher giao dịch đã được cài và kiểm tra bằng setup/05-init-host-ops.sh.
+    - Launcher giao dịch đã được cài và kiểm tra bằng setup/init-host-ops.sh.
     - Jenkins có credential github-ssh, host-ops-ssh, host-ops-host, host-ops-port và host-ops-known-host.
   '''.stripIndent().trim())
   parameters {
@@ -66,7 +66,7 @@ pipelineJob('infra/chuyennguoidilam-deploy') {
     - compose-deploy giữ image trước đó với tag flex-rollback/service:<hash> để quay lui.
 
     YÊU CẦU
-    - Job infra/compose-deploy hoạt động (launcher giao dịch đã cài bằng setup/05-init-host-ops.sh).
+    - Job infra/compose-deploy hoạt động (launcher giao dịch đã cài bằng setup/init-host-ops.sh).
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
   '''.stripIndent().trim())
   definition {
@@ -102,7 +102,7 @@ pipelineJob('infra/nginx-deploy') {
 
     YÊU CẦU
     - Đã push thay đổi lên main của flex-environment.
-    - Launcher flex-host-transaction trên host (cài bằng setup/05-init-host-ops.sh).
+    - Launcher flex-host-transaction trên host (cài bằng setup/init-host-ops.sh).
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
   '''.stripIndent().trim())
   parameters {
@@ -124,11 +124,11 @@ pipelineJob('infra/nginx-deploy') {
   }
 }
 
-// Cập nhật tài khoản vận hành host flex-ops (launcher, sudoers) sau khi setup/05-init-host-ops.sh đổi; Jenkinsfile lấy từ repo flex-jenkins. Chạy tay.
+// Cập nhật tài khoản vận hành host flex-ops (launcher, sudoers) sau khi setup/init-host-ops.sh đổi; Jenkinsfile lấy từ repo flex-jenkins. Chạy tay.
 pipelineJob('infra/jenkins-host-access') {
   displayName('Kiểm tra và cập nhật quyền Jenkins trên host')
   description('''
-    Chạy lại setup/05-init-host-ops.sh trên host để kiểm tra hoặc cập nhật tài khoản vận hành flex-ops (launcher, sudoers).
+    Chạy lại setup/init-host-ops.sh trên host để kiểm tra hoặc cập nhật tài khoản vận hành flex-ops (launcher, sudoers).
 
     CÁCH CHẠY
     - Chạy Build để cập nhật checkout, giữ khoá SSH hiện có, áp dụng launcher và sudoers rồi kiểm tra lại.
@@ -138,7 +138,7 @@ pipelineJob('infra/jenkins-host-access') {
     - Chỉ chạy được các launcher đã khai báo trong sudoers; thay đổi sudoers có hiệu lực từ lần chạy sau.
 
     YÊU CẦU
-    - Launcher flex-host-ops đã cài tay một lần: sudo bash setup/05-init-host-ops.sh --keep-key.
+    - Launcher flex-host-ops đã cài tay một lần: sudo bash setup/init-host-ops.sh --keep-key.
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
   '''.stripIndent().trim())
   definition {
@@ -173,7 +173,7 @@ pipelineJob('infra/host-bootstrap') {
     - Không cài lại hay khởi động lại dịch vụ; xử lý cảnh báo là việc riêng.
 
     YÊU CẦU
-    - Launcher flex-host-transaction trên host (cài bằng setup/05-init-host-ops.sh).
+    - Launcher flex-host-transaction trên host (cài bằng setup/init-host-ops.sh).
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
   '''.stripIndent().trim())
   parameters {

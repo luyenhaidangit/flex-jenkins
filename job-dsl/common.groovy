@@ -26,7 +26,7 @@ pipelineJob('common/install-tools') {
 
     YÊU CẦU
     - Java 17 trở lên hoặc apt-get để cài OpenJDK 17, launcher giao dịch và credential host-ops-*.
-    - Khi script thay đổi, cập nhật checksum trong flex-environment/setup/05-init-host-ops.sh, rồi chạy infra/jenkins-host-access.
+    - Khi script thay đổi, cập nhật checksum trong flex-environment/setup/init-host-ops.sh, rồi chạy infra/jenkins-host-access.
   '''.stripIndent().trim())
   parameters {
     booleanParam('INSTALL_LIQUIBASE', false, 'Cài và kiểm tra Liquibase trên host')
@@ -64,7 +64,7 @@ pipelineJob('common/openbao-sync') {
     - OpenBao đang sealed thì job lỗi; unseal rồi chạy lại.
 
     YÊU CẦU
-    - Launcher flex-host-transaction trên host (cài bằng setup/05-init-host-ops.sh).
+    - Launcher flex-host-transaction trên host (cài bằng setup/init-host-ops.sh).
     - OpenBao đã unseal.
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
   '''.stripIndent().trim())

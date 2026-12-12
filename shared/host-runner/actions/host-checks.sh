@@ -37,7 +37,7 @@ EOF
       ;;
 
     swap-check)
-      run_host_script_file "scripts/03-init-swap.sh" --check
+      run_host_script_file "scripts/init-swap.sh" --check
       ;;
 
     disk-check)
@@ -148,7 +148,7 @@ EOF
           NODES="$(host_ssh sudo -n /usr/local/bin/k3s kubectl get nodes -o wide </dev/null)" || nodes_rc=$?
           if [ "$nodes_rc" -ne 0 ]; then
             if [ "$nodes_rc" -ne 255 ]; then
-              echo "[THIẾU]  Thao tác 'k3s kubectl get nodes' bị từ chối quyền nâng cấp; chạy 'sudo bash setup/05-init-host-ops.sh --check' trên host." >&2
+              echo "[THIẾU]  Thao tác 'k3s kubectl get nodes' bị từ chối quyền nâng cấp; chạy 'sudo bash setup/init-host-ops.sh --check' trên host." >&2
             fi
             failed=1
           else

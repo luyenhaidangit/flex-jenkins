@@ -1,6 +1,6 @@
-// Cập nhật tài khoản vận hành host flex-ops (launcher, sudoers) sau khi setup/05-init-host-ops.sh đổi, thay cho chạy tay trên server.
+// Cập nhật tài khoản vận hành host flex-ops (launcher, sudoers) sau khi setup/init-host-ops.sh đổi, thay cho chạy tay trên server.
 // Chạy --keep-key: giữ khoá đang có, cập nhật launcher và sudoers, rồi kiểm tra lại.
-// Điều kiện: launcher flex-host-transaction đã được cài bằng tay một lần qua setup/05-init-host-ops.sh.
+// Điều kiện: launcher flex-host-transaction đã được cài bằng tay một lần qua setup/init-host-ops.sh.
 // Thao tác lên host đi qua SSH bằng tài khoản flex-ops (không phải root) với credential host-ops-*.
 pipeline {
     agent { label 'master' }

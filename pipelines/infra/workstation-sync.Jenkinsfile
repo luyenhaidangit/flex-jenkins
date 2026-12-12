@@ -1,6 +1,6 @@
 // Cập nhật code mới nhất của flex-workstation và mọi repo con đã clone trên Host Ubuntu (chạy core/setup/sync-workspace/pull-all.sh).
 // Tự chạy mỗi ngày một lần theo lịch (khoảng 4 giờ) và bấm Build tay được bất kỳ lúc nào.
-// Thao tác lên host đi qua SSH bằng tài khoản flex-ops (không phải root) với credential host-ops-*, gọi launcher flex-host-transaction; xem setup/05-init-host-ops.sh.
+// Thao tác lên host đi qua SSH bằng tài khoản flex-ops (không phải root) với credential host-ops-*, gọi launcher flex-host-transaction; xem setup/init-host-ops.sh.
 pipeline {
     agent { label 'master' }
 
