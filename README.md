@@ -1,5 +1,7 @@
 # flex-jenkins
 
+Xem [vận hành nâng cấp flex_core](docs/database-deployment.md) để cấu hình folder Jenkins `database`, kết nối PostgreSQL và đối soát lịch sử triển khai.
+
 Repo quản lý cấu hình Jenkins, Job DSL và các CI/CD pipeline dùng chung cho hệ thống Flex (tách dần từ `flex-environment`).
 
 ## Phạm vi trong giai đoạn chuyển tiếp

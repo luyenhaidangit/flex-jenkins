@@ -90,7 +90,11 @@ read_openbao_secret() {
 # Chặn giá trị rỗng, null, giữ chỗ hoặc chứa xuống dòng trước mọi thao tác với cụm (FR-004, BR-002).
 collect_desired() {
   local pair bao_key key val has_newline invalid=()
-  for pair in "${KEY_MAP[@]}"; do
+  local -a selected=("${KEY_MAP[@]}")
+  if [ "${INCLUDE_FLEX_CORE:-false}" = true ]; then
+    selected+=("flex_core_db_password:FLEX_CORE_DB_PASSWORD")
+  fi
+  for pair in "${selected[@]}"; do
     bao_key="${pair%%:*}"
     key="${pair##*:}"
     KEYS+=("$key")

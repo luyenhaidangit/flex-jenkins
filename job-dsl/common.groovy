@@ -87,11 +87,12 @@ pipelineJob('common/openbao-sync') {
 // Đồng bộ mật khẩu PostgreSQL từ OpenBao vào Secret postgres-secret trong k3s; Jenkinsfile lấy từ repo flex-jenkins. Chạy tay.
 pipelineJob('common/k8s-secret-sync') {
   description('''
-    Đồng bộ 4 mật khẩu PostgreSQL từ OpenBao (flex/postgres) sang Secret postgres-secret (namespace default) trên k3s.
+    Đồng bộ mật khẩu PostgreSQL từ OpenBao (flex/postgres) sang Secret postgres-secret (namespace default) trên k3s.
 
     CÁCH CHẠY
     - Mặc định (APPLY tắt): so sánh từng key và báo chưa có Secret, thiếu key, khớp hoặc lệch. Không ghi vào cụm.
     - Bật APPLY: tạo Secret hoặc cập nhật các key lệch.
+    - Bật INCLUDE_FLEX_CORE để đồng bộ cả mật khẩu của flex_core.
 
     KẾT QUẢ
     - Từ chối ghi khi còn giá trị rỗng hoặc CHANGE_ME.
@@ -104,6 +105,7 @@ pipelineJob('common/k8s-secret-sync') {
   '''.stripIndent().trim())
   parameters {
     booleanParam('APPLY', false, 'Ghi Secret postgres-secret trong k3s (mặc định tắt = chỉ kiểm tra)')
+    booleanParam('INCLUDE_FLEX_CORE', false, 'Đồng bộ thêm FLEX_CORE_DB_PASSWORD từ OpenBao')
   }
   definition {
     cpsScm {

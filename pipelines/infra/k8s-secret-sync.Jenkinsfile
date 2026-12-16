@@ -25,7 +25,7 @@ pipeline {
         stage('Đồng bộ secret postgres') {
             steps {
                 withCredentials([file(credentialsId: 'k3s-secret-sync-kubeconfig', variable: 'KUBECONFIG')]) {
-                    withEnv(["APPLY=${params.APPLY}"]) {
+                    withEnv(["APPLY=${params.APPLY}", "INCLUDE_FLEX_CORE=${params.INCLUDE_FLEX_CORE}"]) {
                         sh 'bash pipelines/infra/k8s-secret-sync.sh'
                     }
                 }
