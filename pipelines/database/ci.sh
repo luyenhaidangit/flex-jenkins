@@ -41,7 +41,7 @@ export POSTGRES_TEST_PASSWORD="$(node -e 'process.stdout.write(require("node:cry
 export POSTGRES_PASSWORD="$POSTGRES_TEST_PASSWORD"
 trap 'docker rm -f "$POSTGRES_TEST_CONTAINER" >/dev/null 2>&1 || true' EXIT
 docker run -d --rm --name "$POSTGRES_TEST_CONTAINER" --network "container:$(hostname)" \
-  -e POSTGRES_PASSWORD -e POSTGRES_USER=flex_test "$image" \
+  -e POSTGRES_PASSWORD -e POSTGRES_USER=flex_test -e POSTGRES_DB=postgres "$image" \
   -c "port=$POSTGRES_TEST_PORT" -c listen_addresses=127.0.0.1 >/dev/null
 for attempt in {1..45}; do
   if docker exec "$POSTGRES_TEST_CONTAINER" pg_isready -h 127.0.0.1 -p "$POSTGRES_TEST_PORT" -U flex_test >/dev/null; then break; fi
