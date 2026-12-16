@@ -69,8 +69,15 @@ unset PGSERVICE PGSERVICEFILE PGOPTIONS PGHOSTADDR PGSSLCERT PGSSLKEY PGSSLROOTC
 export PGHOST="$host" PGPORT="$port" PGDATABASE=flex_core PGUSER="$DB_USERNAME" PGPASSWORD="$DB_PASSWORD"
 export PGCONNECT_TIMEOUT=10 PGSSLMODE=verify-full
 # Cho phép PostgreSQL DEV cùng VPS thông qua Docker host gateway. Các đích khác dùng TLS xác thực hostname.
-if [[ "$target" = DEV && "$host" = host.docker.internal ]]; then export PGSSLMODE=disable; fi
-export LIQUIBASE_COMMAND_URL="jdbc:postgresql://$host:$port/flex_core?sslmode=$PGSSLMODE&connectTimeout=10"
+ssl_options=""
+if [[ "$target" = DEV && "$host" = host.docker.internal ]]; then
+  export PGSSLMODE=disable
+else
+  export PGSSLROOTCERT="$JENKINS_HOME/.postgresql/root.crt"
+  [ -r "$PGSSLROOTCERT" ] || die "Thiếu CA PostgreSQL trong Jenkins."
+  ssl_options="&sslrootcert=$PGSSLROOTCERT"
+fi
+export LIQUIBASE_COMMAND_URL="jdbc:postgresql://$host:$port/flex_core?sslmode=$PGSSLMODE&connectTimeout=10$ssl_options"
 export LIQUIBASE_COMMAND_USERNAME="$DB_USERNAME" LIQUIBASE_COMMAND_PASSWORD="$DB_PASSWORD"
 unset DB_PASSWORD
 cd "$root/database"
@@ -92,6 +99,9 @@ history_hash() {
   || die "Tên database, role hoặc phiên bản PostgreSQL không khớp gói CI."
 fingerprint="$(query "SELECT oid FROM pg_database WHERE datname = current_database()" | { printf '%s:%s/' "$host" "$port"; cat; })"
 before="$(history_hash)"
+if [ -r "$state/pending.json" ]; then
+  [[ "$(jq -er '.targetIdentity' "$state/pending.json")" = "$fingerprint" ]] || die "Đích hiện tại không khớp lần cập nhật đang chờ đối soát."
+fi
 last="$state/last-success.json"
 drift=false
 if [ -r "$last" ]; then
@@ -133,8 +143,8 @@ fi
   || die "Lịch sử đã đổi sau preview. Chạy lại để xem thay đổi mới."
 if [ "$mode" = UPDATE ]; then
   [[ ! -e "$state/pending.json" && "$drift" = false ]] || die "Cần đối soát lần chạy trước."
-  jq -n --arg commit "$commit" --arg before "$before" --arg build "${BUILD_TAG:-}" \
-    '{commit:$commit,historyBefore:$before,build:$build}' > "$state/pending.tmp"
+  jq -n --arg commit "$commit" --arg before "$before" --arg build "${BUILD_TAG:-}" --arg identity "$fingerprint" \
+    '{commit:$commit,historyBefore:$before,build:$build,targetIdentity:$identity}' > "$state/pending.tmp"
   mv "$state/pending.tmp" "$state/pending.json"
   db update
 elif [ "$mode" = RESUME ]; then

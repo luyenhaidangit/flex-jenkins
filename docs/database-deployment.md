@@ -7,7 +7,7 @@
 1. Cấp phát riêng `flex_core` theo hướng dẫn trong `flex-k8s`. Kiểm tra kết nối bằng role `flex_core_migrator`.
 2. Dùng image Jenkins đã đóng gói Liquibase, JDBC, Node.js và psql. Seed job đọc Job DSL và Jenkinsfile từ `main` của `flex-jenkins`.
 3. Đặt `FLEX_DB_DEV_HOST` và `FLEX_DB_DEV_PORT` trong cấu hình Compose của Jenkins. Với Jenkins và PostgreSQL trên cùng VPS có thể dùng `host.docker.internal` và NodePort riêng giới hạn bằng firewall. Job DEV dùng khóa `flex_core_db_password` qua reader OpenBao hiện có.
-4. Thiết lập host và port tương ứng cho TEST, STAGING hoặc PROD khi đã có đích. Tạo Jenkins credential dạng Username with password với ID `flex-db-test-migrator`, `flex-db-staging-migrator` hoặc `flex-db-prod-migrator`. Các đích này dùng TLS xác thực hostname. Cài CA đúng vào truststore Java và kho CA của psql.
+4. Thiết lập host và port tương ứng cho TEST, STAGING hoặc PROD khi đã có đích. Tạo Jenkins credential dạng Username with password với ID `flex-db-test-migrator`, `flex-db-staging-migrator` hoặc `flex-db-prod-migrator`. Các đích này dùng TLS xác thực hostname. Đặt chứng chỉ CA PostgreSQL vào `$JENKINS_HOME/.postgresql/root.crt` để JDBC và psql cùng xác thực kết nối.
 5. Chạy job CI, rồi chạy Deploy với `PREVIEW`. Xem artifact xem trước và xác nhận đích. Chạy `UPDATE` trên DEV khi sẵn sàng. Sau lần nghiệm thu đầu tiên, đặt `FLEX_DB_AUTO_DEV=true` để các bản build mới tự xếp lịch cập nhật DEV.
 6. Job `database/flex-database-pr` nhận số PR và cần agent Linux riêng có label `database-pr`, Node.js, Liquibase/JDBC, bộ PostgreSQL cùng phiên bản ở `POSTGRES_BIN` và một user không phải root. Cô lập agent khỏi Docker socket, OpenBao, controller và mạng database dùng chung. Có thể gọi job này từ tích hợp sự kiện PR của tổ chức.
 
