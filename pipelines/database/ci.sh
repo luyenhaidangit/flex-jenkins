@@ -49,8 +49,7 @@ for attempt in {1..45}; do
 done
 docker exec "$POSTGRES_TEST_CONTAINER" pg_isready -h 127.0.0.1 -p "$POSTGRES_TEST_PORT" -U flex_test
 npm run test:postgres
-git branch jenkins-release "$commit"
-git bundle create "$release_dir/migrations.bundle" jenkins-release
-digest="$(sha256sum "$release_dir/migrations.bundle" | cut -d' ' -f1)"
+git archive "$commit" databases/flex_core/changelog databases/flex_core/verification.sql > "$release_dir/migrations.tar"
+digest="$(sha256sum "$release_dir/migrations.tar" | cut -d' ' -f1)"
 jq -n --arg commit "$commit" --arg image "$image" --arg digest "$digest" --arg build "$BUILD_NUMBER" --arg pipeline "$pipeline_commit" \
   '{commit:$commit,postgresImage:$image,digest:$digest,ciBuild:$build,pipelineCommit:$pipeline}' > "$release_dir/release.json"

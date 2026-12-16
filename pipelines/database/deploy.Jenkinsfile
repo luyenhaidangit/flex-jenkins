@@ -22,7 +22,10 @@ pipeline {
                     }
                 }
                 copyArtifacts projectName: 'database/flex-database-ci', selector: specific(params.CI_BUILD),
-                    filter: 'release/migrations.bundle,release/release.json', fingerprintArtifacts: true
+                    filter: 'release/migrations.tar,release/release.json', fingerprintArtifacts: true
+                dir('database') {
+                    git branch: 'main', credentialsId: 'github-ssh', url: 'git@github.com:luyenhaidangit/flex-database.git'
+                }
                 sh 'bash pipelines/database/prepare-release.sh'
             }
         }

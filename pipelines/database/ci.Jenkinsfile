@@ -25,7 +25,7 @@ pipeline {
             steps {
                 sh 'bash pipelines/database/ci.sh'
                 script {
-                    env.PUBLISHED = fileExists('release/migrations.bundle')
+                    env.PUBLISHED = fileExists('release/migrations.tar')
                 }
                 archiveArtifacts artifacts: 'release/*', allowEmptyArchive: true, fingerprint: true
                 sh '''set -eu

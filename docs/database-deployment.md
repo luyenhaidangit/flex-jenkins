@@ -1,6 +1,6 @@
 # Nâng cấp flex_core bằng Jenkins
 
-`database/flex-database-ci` kiểm tra commit trên `main` theo lịch, chạy kiểm thử PostgreSQL với image đọc từ manifest `flex-k8s` và lưu bundle Git kèm SHA-256. `database/flex-database-deploy` chỉ lấy bundle từ số build CI đã chỉ định và đối chiếu digest cùng commit trước khi chạy. Cấu hình giữ các build CI được chọn để promote cho đến khi mọi môi trường đã dùng xong bundle.
+`database/flex-database-ci` kiểm tra commit trên `main` theo lịch, chạy kiểm thử PostgreSQL với image đọc từ manifest `flex-k8s` và lưu gói changelog và SQL xác minh kèm SHA-256. `database/flex-database-deploy` lấy gói từ số build CI đã chỉ định, đối chiếu digest và kiểm tra từng byte so với commit trên nhánh được bảo vệ trước khi chạy. Cấu hình giữ các build CI được chọn để promote cho đến khi mọi môi trường đã dùng xong bundle.
 
 ## Thiết lập
 
