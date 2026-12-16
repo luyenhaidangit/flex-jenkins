@@ -91,7 +91,9 @@ history() {
 history_hash() {
   {
     if [ "$(query "SELECT to_regclass('public.databasechangelog') IS NOT NULL")" = t ]; then
-      query "SELECT json_agg(x ORDER BY orderexecuted, id, author, filename)::text FROM (SELECT id, author, filename, orderexecuted, md5sum, exectype, dateexecuted FROM public.databasechangelog) x"
+      query "SELECT COALESCE(json_agg(x ORDER BY orderexecuted, id, author, filename)::text, '[]') FROM (SELECT id, author, filename, orderexecuted, md5sum, exectype, dateexecuted FROM public.databasechangelog) x"
+    else
+      printf '[]\n'
     fi
   } | sha256sum | cut -d' ' -f1
 }
