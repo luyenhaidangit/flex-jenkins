@@ -114,7 +114,7 @@ if [ -r "$last" ]; then
   [[ "$(jq -er '.historyAfter' "$last")" = "$before" ]] || drift=true
 elif [[ -n "$(history)" ]]; then
   drift=true
-elif [[ "$(query "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'databasechangeloglock'")" != 0 ]]; then
+elif [[ "$(query "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name NOT IN ('databasechangelog', 'databasechangeloglock')")" != 0 ]]; then
   die "Schema có dữ liệu nhưng thiếu lịch sử Liquibase. Cần đối chiếu baseline riêng."
 fi
 
