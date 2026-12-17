@@ -5,7 +5,7 @@ pipeline {
         disableConcurrentBuilds()
         timestamps()
         timeout(time: 25, unit: 'MINUTES')
-        copyArtifactPermission('database/flex-database-deploy')
+        copyArtifactPermission('/database/flex-database-deploy')
     }
     triggers { cron('H/5 * * * *') }
     stages {

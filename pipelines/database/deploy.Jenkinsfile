@@ -21,7 +21,7 @@ pipeline {
                         error('CI_BUILD phải là số build CI hợp lệ.')
                     }
                 }
-                copyArtifacts projectName: 'database/flex-database-ci', selector: specific(params.CI_BUILD),
+                copyArtifacts projectName: '/database/flex-database-ci', selector: specific(params.CI_BUILD),
                     filter: 'release/migrations.tar,release/release.json', fingerprintArtifacts: true
                 dir('database') {
                     git branch: 'main', credentialsId: 'github-ssh', url: 'git@github.com:luyenhaidangit/flex-database.git'
