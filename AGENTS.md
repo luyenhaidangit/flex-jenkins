@@ -17,6 +17,12 @@ bash -n shared/host-runner/host-ssh.sh shared/host-runner/run-on-host.sh shared/
 - Khi thêm hoặc sửa action/validation trong `shared/host-runner/`, phải bổ sung hoặc cập nhật test case tương ứng trong `tests/host-runner.test.sh`.
 - Giữ `shared/host-runner/run-on-host.sh` làm entry point mỏng (validate, helper dùng chung, dispatch); đặt logic theo nhóm hành động trong `shared/host-runner/actions/*.sh` (không dồn nhiều nhóm vào 1 file, không tách vụn mỗi action 1 file) và tái sử dụng `run_sudo_launcher` thay cho lặp mẫu `sudo -n`/bắt mã `255`.
 
+## Jenkins triggers
+
+- Job CI chạy theo thay đổi Git dùng `pollSCM` hoặc webhook. Dùng `cron` cho job có nhiệm vụ chạy theo giờ kể cả khi đầu vào không đổi. Thoát sớm sau checkout vẫn tạo build.
+- Mỗi trigger có một nơi khai báo trong Job DSL hoặc Jenkinsfile. Trước khi chuyển nơi khai báo, kiểm tra trigger trên Jenkins và xác nhận lịch vẫn tồn tại sau khi Seed Job chạy.
+- Khi sửa trigger CI, xác nhận loại trigger và các repo được theo dõi trên Jenkins. Kiểm tra ít nhất một lượt polling khi source không đổi để xác nhận hàng đợi và số build không tăng.
+
 ## Boundaries — NEVER
 
 - NEVER sửa hoặc xóa job, cấu hình hay `host-*.sh` bên `flex-environment` khi chưa có yêu cầu bàn giao cụ thể.
