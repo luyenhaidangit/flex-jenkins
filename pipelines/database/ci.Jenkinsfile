@@ -7,7 +7,7 @@ pipeline {
         timeout(time: 25, unit: 'MINUTES')
         copyArtifactPermission('/database/flex-database-deploy')
     }
-    triggers { cron('H/5 * * * *') }
+    triggers { pollSCM('H/5 * * * *') }
     stages {
         stage('Lấy source đã merge') {
             steps {
