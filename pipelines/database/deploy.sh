@@ -4,13 +4,11 @@ set -euo pipefail
 umask 077
 export LC_ALL=C.UTF-8
 
-target="${DEPLOY_TARGET:?}"
 mode="${DEPLOY_MODE:?}"
-case "$target" in DEV|TEST|STAGING|PROD) ;; *) exit 2 ;; esac
 case "$mode" in PREVIEW|UPDATE|RECONCILE|RESUME) ;; *) exit 2 ;; esac
 root="$PWD"
 evidence="$root/evidence"
-state="${JENKINS_HOME:?}/flex-database/$target-flex_core"
+state="${JENKINS_HOME:?}/flex-database/flex_core"
 mkdir -p "$evidence" "$state"
 exec 9>"$state/deploy.lock"
 flock -w 120 9
@@ -31,11 +29,11 @@ report() {
   if [[ "$code" != 0 && -n "$before" ]] && declare -F history_hash >/dev/null; then
     after="$(history_hash 2>/dev/null || true)"
   fi
-  jq -n --arg target "$target" --arg mode "$mode" --arg commit "$commit" \
+  jq -n --arg mode "$mode" --arg commit "$commit" \
     --arg digest "$digest" --arg ci "${RELEASE_BUILD:-}" --arg build "${BUILD_TAG:-}" \
     --arg result "$result" --arg version "$image" --arg fingerprint "$fingerprint" \
     --arg before "$before" --arg after "$after" --arg time "$(date -u +%FT%TZ)" \
-    '{database:"flex_core",environment:$target,mode:$mode,commit:$commit,digest:$digest,ciBuild:$ci,build:$build,
+    '{database:"flex_core",mode:$mode,commit:$commit,digest:$digest,ciBuild:$ci,build:$build,
       result:$result,postgresImage:$version,targetIdentity:$fingerprint,historyBefore:$before,historyAfter:$after,time:$time}' \
     > "$evidence/${mode,,}.json"
   if [[ "$code" = 0 && "$result" = verified ]]; then
@@ -48,29 +46,25 @@ report() {
 trap report EXIT
 die() { printf 'LỖI: %s\n' "$*" >&2; exit 1; }
 
-host_key="FLEX_DB_${target}_HOST"
-port_key="FLEX_DB_${target}_PORT"
-host="${!host_key:-}"
-port="${!port_key:-5432}"
-[[ "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "$port" =~ ^[0-9]{1,5}$ ]] || die "Cần cấu hình endpoint nội bộ cho $target."
-if [ "$target" = DEV ]; then
-  # Cùng nguồn mật khẩu với bootstrap, qua reader Jenkins đang có.
-  source "$root/pipelines/infra/k8s-secret-sync.sh"
-  load_vault_config
-  check_openbao_ready
-  read_openbao_secret
-  DB_PASSWORD="$(jq -er '.data.data.flex_core_db_password' <<<"$BODY")"
-  unset BODY VAULT_TOKEN
-  DB_USERNAME=flex_core_migrator
-fi
+host="${FLEX_DB_HOST:-}"
+port="${FLEX_DB_PORT:-5432}"
+[[ "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "$port" =~ ^[0-9]{1,5}$ ]] || die "Cần cấu hình FLEX_DB_HOST và FLEX_DB_PORT hợp lệ."
+# Cùng nguồn mật khẩu với bootstrap, qua reader Jenkins đang có.
+source "$root/pipelines/infra/k8s-secret-sync.sh"
+load_vault_config
+check_openbao_ready
+read_openbao_secret
+DB_PASSWORD="$(jq -er '.data.data.flex_core_db_password' <<<"$BODY")"
+unset BODY VAULT_TOKEN
+DB_USERNAME=flex_core_migrator
 [[ "${DB_USERNAME:-}" = flex_core_migrator && -n "${DB_PASSWORD:-}" && "$DB_PASSWORD" != CHANGE_ME && "$DB_PASSWORD" != REPLACE_ME* ]] \
   || die "Credential migration chưa hợp lệ."
 unset PGSERVICE PGSERVICEFILE PGOPTIONS PGHOSTADDR PGSSLCERT PGSSLKEY PGSSLROOTCERT
 export PGHOST="$host" PGPORT="$port" PGDATABASE=flex_core PGUSER="$DB_USERNAME" PGPASSWORD="$DB_PASSWORD"
 export PGCONNECT_TIMEOUT=10 PGSSLMODE=verify-full
-# Cho phép PostgreSQL DEV cùng VPS thông qua Docker host gateway. Các đích khác dùng TLS xác thực hostname.
+# Cho phép PostgreSQL cùng VPS thông qua Docker host gateway. Các đích khác dùng TLS xác thực hostname.
 ssl_options=""
-if [[ "$target" = DEV && "$host" = host.docker.internal ]]; then
+if [[ "$host" = host.docker.internal ]]; then
   export PGSSLMODE=disable
 else
   export PGSSLROOTCERT="$JENKINS_HOME/.postgresql/root.crt"
@@ -136,7 +130,7 @@ db update-sql > "$evidence/${mode,,}-preview.sql"
 if [ "$mode" = PREVIEW ]; then
   result=previewed
   after="$before"
-  printf 'Đích %s · %s · %s\n' "$target" "$commit" "$digest"
+  printf 'flex_core · %s · %s\n' "$commit" "$digest"
   if [[ "$drift" = true || -f "$state/pending.json" ]]; then echo 'Cần đối soát trước lần cập nhật.'; fi
   exit 0
 fi

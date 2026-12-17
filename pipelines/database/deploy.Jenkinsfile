@@ -8,7 +8,6 @@ pipeline {
     }
     parameters {
         string(name: 'CI_BUILD', defaultValue: '', description: 'Số build của database/flex-database-ci')
-        choice(name: 'TARGET', choices: ['DEV', 'TEST', 'STAGING', 'PROD'], description: 'Môi trường database đã cấu hình')
         choice(name: 'MODE', choices: ['PREVIEW', 'UPDATE', 'RECONCILE', 'RESUME'], description: 'Chọn hành động cần thực hiện')
     }
     stages {
@@ -36,9 +35,9 @@ pipeline {
             }
         }
         stage('Phê duyệt') {
-            when { expression { params.MODE in ['RECONCILE', 'RESUME'] || (params.MODE == 'UPDATE' && params.TARGET != 'DEV') } }
+            when { expression { params.MODE in ['RECONCILE', 'RESUME'] } }
             steps {
-                input message: "Xác nhận ${params.MODE} trên ${params.TARGET} với gói CI ${params.CI_BUILD}. Kiểm tra log xem trước và định danh artifact trước khi tiếp tục."
+                input message: "Xác nhận ${params.MODE} trên flex_core với gói CI ${params.CI_BUILD}. Kiểm tra log xem trước và định danh artifact trước khi tiếp tục."
             }
         }
         stage('Nâng cấp và xác minh') {
@@ -53,7 +52,7 @@ pipeline {
             sh 'mkdir -p evidence'
             writeJSON file: 'evidence/jenkins-build.json', json: [
                 result: currentBuild.currentResult, build: env.BUILD_TAG, ciBuild: params.CI_BUILD,
-                target: params.TARGET, database: 'flex_core', mode: params.MODE
+                database: 'flex_core', mode: params.MODE
             ]
             archiveArtifacts artifacts: 'evidence/*', fingerprint: true
         }
@@ -61,14 +60,7 @@ pipeline {
 }
 
 def runDatabase(String action) {
-    withEnv(["DEPLOY_MODE=${action}", "DEPLOY_TARGET=${params.TARGET}", "RELEASE_BUILD=${params.CI_BUILD}"]) {
-        if (params.TARGET == 'DEV') {
-            sh 'bash pipelines/database/deploy.sh'
-        } else {
-            withCredentials([usernamePassword(credentialsId: "flex-db-${params.TARGET.toLowerCase()}-migrator",
-                usernameVariable: 'DB_USERNAME', passwordVariable: 'DB_PASSWORD')]) {
-                sh 'bash pipelines/database/deploy.sh'
-            }
-        }
+    withEnv(["DEPLOY_MODE=${action}", "RELEASE_BUILD=${params.CI_BUILD}"]) {
+        sh 'bash pipelines/database/deploy.sh'
     }
 }

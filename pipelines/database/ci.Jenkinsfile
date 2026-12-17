@@ -40,10 +40,9 @@ pipeline {
     post {
         success {
             script {
-                if (env.PUBLISHED == 'true' && env.FLEX_DB_AUTO_DEV == 'true') {
+                if (env.PUBLISHED == 'true' && env.FLEX_DB_AUTO_UPDATE == 'true') {
                     build job: 'flex-database-deploy', wait: false, parameters: [
                         string(name: 'CI_BUILD', value: env.BUILD_NUMBER),
-                        string(name: 'TARGET', value: 'DEV'),
                         string(name: 'MODE', value: 'UPDATE')
                     ]
                 }

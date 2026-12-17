@@ -21,8 +21,8 @@ fi
 npm ci
 npm test
 baseline_args=()
-if [ -r "$state_dir/DEV-flex_core/last-success.json" ]; then
-  baseline="$(jq -er '.commit' "$state_dir/DEV-flex_core/last-success.json")"
+if [ -r "$state_dir/flex_core/last-success.json" ]; then
+  baseline="$(jq -er '.commit' "$state_dir/flex_core/last-success.json")"
   [[ "$baseline" =~ ^[a-f0-9]{40}$ ]]
   git merge-base --is-ancestor "$baseline" HEAD
   baseline_args=(--baseline-ref "$baseline")
