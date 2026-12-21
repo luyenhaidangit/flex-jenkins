@@ -7,7 +7,6 @@ pipeline {
         timeout(time: 25, unit: 'MINUTES')
         copyArtifactPermission('/database/flex-database-deploy')
     }
-    triggers { githubPush() }
     stages {
         stage('Lấy source đã merge') {
             steps {

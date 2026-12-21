@@ -1,0 +1,26 @@
+name: Kích hoạt CI database
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  notify-jenkins:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Xếp lịch CI trên Jenkins
+        env:
+          JENKINS_USER: ${{ secrets.JENKINS_USER }}
+          JENKINS_API_TOKEN: ${{ secrets.JENKINS_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${JENKINS_USER:?Thiếu secret JENKINS_USER}"
+          : "${JENKINS_API_TOKEN:?Thiếu secret JENKINS_API_TOKEN}"
+          status="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' \
+            --user "$JENKINS_USER:$JENKINS_API_TOKEN" --request POST \
+            'https://jenkins.luyenhaidangit.pro/job/database/job/flex-database-ci/build')"
+          if [[ "$status" != 201 ]]; then
+            echo "Jenkins không xác nhận xếp lịch build (HTTP $status)." >&2
+            exit 1
+          fi
