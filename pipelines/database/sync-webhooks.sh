@@ -3,11 +3,16 @@ set -euo pipefail
 
 mode="${1:---check}"
 if [ "$#" -gt 1 ] || { [ "$mode" != '--check' ] && [ "$mode" != '--apply' ]; }; then
-    echo 'Cách dùng: JENKINS_URL=https://... bash pipelines/database/sync-webhooks.sh [--check|--apply]' >&2
+    echo 'Cách dùng: bash pipelines/database/sync-webhooks.sh [--check|--apply]' >&2
     exit 2
 fi
-: "${JENKINS_URL:?Cần đặt JENKINS_URL}"
 : "${GH_TOKEN:?Cần đặt GH_TOKEN}"
+config="${WEBHOOK_CONFIG:-$(dirname "$0")/webhooks.json}"
+if ! jq -e '(.jenkinsUrl | type == "string") and
+    (.repositories | type == "array" and length > 0 and all(.[]; type == "string" and test("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")) and length == (unique | length))' "$config" >/dev/null; then
+    echo 'Cấu hình webhook không hợp lệ.' >&2
+    exit 2
+fi
 if [[ "$GH_TOKEN" == *$'\n'* || "$GH_TOKEN" == *$'\r'* || "$GH_TOKEN" == *'"'* || "$GH_TOKEN" == *'\'* ]]; then
     echo 'GH_TOKEN chứa ký tự không hợp lệ.' >&2
     exit 2
@@ -16,15 +21,17 @@ api() {
     printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
         curl --fail --silent --show-error --max-time 30 -K - -H 'Accept: application/vnd.github+json' "$@"
 }
-url="${JENKINS_URL%/}/github-webhook/"
+jenkins_url="$(jq -r '.jenkinsUrl' "$config")"
+url="${jenkins_url%/}/github-webhook/"
 if [[ ! "$url" =~ ^https://[^/?#]+(/[^?#]*)?/github-webhook/$ ]]; then
-    echo 'JENKINS_URL phải là URL HTTPS, không có query hoặc fragment.' >&2
+    echo 'jenkinsUrl phải là URL HTTPS, không có query hoặc fragment.' >&2
     exit 2
 fi
 
 changed=0
-for repo in flex-database flex-k8s flex-jenkins; do
-    path="https://api.github.com/repos/luyenhaidangit/$repo/hooks"
+mapfile -t repositories < <(jq -r '.repositories[]' "$config")
+for repo in "${repositories[@]}"; do
+    path="https://api.github.com/repos/$repo/hooks"
     page=1
     hooks='[]'
     while :; do

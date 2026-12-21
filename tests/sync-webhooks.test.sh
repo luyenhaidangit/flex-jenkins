@@ -20,7 +20,10 @@ case "$TEST_CASE" in
 esac
 EOF
 chmod +x "$temp/bin/curl"
-export PATH="$temp/bin:$PATH" TEST_LOG="$temp/log" JENKINS_URL='https://jenkins.example' GH_TOKEN='test-token'
+export PATH="$temp/bin:$PATH" TEST_LOG="$temp/log" WEBHOOK_CONFIG="$temp/webhooks.json" GH_TOKEN='test-token'
+cat > "$WEBHOOK_CONFIG" <<'EOF'
+{"jenkinsUrl":"https://jenkins.example","repositories":["owner/db","owner/platform","owner/ci"]}
+EOF
 script="$repo/pipelines/database/sync-webhooks.sh"
 export TEST_CASE=missing
 if bash "$script" --check >/dev/null; then exit 1; fi
@@ -37,6 +40,9 @@ bash "$script" --apply >/dev/null
 [ "$(grep -c '"add_events"' "$TEST_LOG")" -eq 3 ]
 : > "$TEST_LOG"
 export TEST_CASE=duplicate
+if bash "$script" --apply >/dev/null 2>&1; then exit 1; fi
+[ ! -s "$TEST_LOG" ]
+printf '%s\n' '{"jenkinsUrl":"https://jenkins.example","repositories":["owner/db","owner/db"]}' > "$WEBHOOK_CONFIG"
 if bash "$script" --apply >/dev/null 2>&1; then exit 1; fi
 [ ! -s "$TEST_LOG" ]
 echo 'Đồng bộ webhook: kiểm thử đạt.'

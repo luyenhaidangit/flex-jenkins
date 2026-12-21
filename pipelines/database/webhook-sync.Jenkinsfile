@@ -5,7 +5,6 @@ pipeline {
         timestamps()
         timeout(time: 5, unit: 'MINUTES')
     }
-    environment { JENKINS_URL = 'https://jenkins.luyenhaidangit.pro' }
     stages {
         stage('Đồng bộ webhook') {
             steps {
