@@ -1,6 +1,8 @@
 # Nâng cấp flex_core bằng Jenkins
 
-`database/flex-database-ci` dùng SCM polling khoảng mỗi 5 phút và chỉ tự tạo build khi Jenkins phát hiện thay đổi trên `main` của các repo đã checkout (`flex-jenkins`, `flex-k8s`, `flex-database`). Vẫn có thể chạy build thủ công. CI kiểm thử PostgreSQL theo image trong manifest `flex-k8s` và lưu gói changelog cùng SQL xác minh kèm SHA-256. `database/flex-database-deploy` lấy gói từ số build CI đã chỉ định, đối chiếu digest và kiểm tra từng byte so với commit trên nhánh được bảo vệ trước khi chạy. Cấu hình giữ các build CI được chọn để promote cho đến khi mọi môi trường đã dùng xong bundle.
+`database/flex-database-ci` dùng GitHub push webhook để yêu cầu Jenkins kiểm tra SCM, không dùng polling định kỳ. Job checkout `main` của `flex-jenkins`, `flex-k8s` và `flex-database`; cần kiểm tra thực tế webhook của từng repo kích hoạt job đúng trước khi dựa vào cơ chế này. Vẫn có thể chạy build thủ công. CI kiểm thử PostgreSQL theo image trong manifest `flex-k8s` và lưu gói changelog cùng SQL xác minh kèm SHA-256. `database/flex-database-deploy` lấy gói từ số build CI đã chỉ định, đối chiếu digest và kiểm tra từng byte so với commit trên nhánh được bảo vệ trước khi chạy. Cấu hình giữ các build CI được chọn để promote cho đến khi mọi môi trường đã dùng xong bundle.
+
+Định cấu hình push webhook cho cả ba repo tới `<JENKINS_URL>/github-webhook/`. Sau khi cập nhật job, chạy CI một lần để ghi nhận SCM, rồi kiểm tra delivery và build khi `main` của từng repo thay đổi; kiểm tra lại trigger sau khi Seed Job chạy. Nếu delivery thất bại, kiểm tra trên GitHub và gửi lại hoặc chạy CI thủ công; không có lịch polling để tự đối soát. Lưu ý CI có thể gọi deploy khi `FLEX_DB_AUTO_UPDATE=true`.
 
 ## Thiết lập
 
