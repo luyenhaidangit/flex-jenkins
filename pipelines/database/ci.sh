@@ -56,27 +56,57 @@ done
 docker exec "$POSTGRES_TEST_CONTAINER" pg_isready -h 127.0.0.1 -p "$POSTGRES_TEST_PORT" -U flex_test
 npm run test:postgres
 
-image_tag="sha-${commit:0:12}"
-image_tagged="${image_repo}:${image_tag}"
-docker build --pull -t "$image_tagged" "$source_root"
-docker run --rm "$image_tagged" --version
+artifact_hash="$(
+  find Dockerfile .dockerignore \
+    databases/flex_core/changelog \
+    databases/flex_core/verification.sql \
+    databases/flex_core/liquibase.properties.example \
+    scripts/db.sh \
+    -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1
+)"
 
-docker_cfg="$(mktemp -d)"
-trap 'rm -rf "$docker_cfg"; docker rm -f "$POSTGRES_TEST_CONTAINER" >/dev/null 2>&1 || true' EXIT
-export DOCKER_CONFIG="$docker_cfg"
-printf '%s' "${DOCKER_PASS:?}" | docker login --username "${DOCKER_USER:?}" --password-stdin >/dev/null
-docker push "$image_tagged"
-image_ref="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image_tagged" \
-  | awk -v repo="${image_repo}@" 'index($0, repo) == 1 { print; exit }')"
-[[ "$image_ref" =~ ^.+@(sha256:[a-f0-9]{64})$ ]] || {
-  echo "Không đọc được digest bất biến sau khi push image: $image_tagged" >&2
-  exit 1
-}
-image_digest="${BASH_REMATCH[1]}"
-unset DOCKER_PASS
+prev_hash=""
+prev_repo=""
+prev_ref=""
+prev_digest=""
+prev_tag=""
+if [ -r "$last_build" ]; then
+  prev_hash="$(jq -r '.artifactHash // ""' "$last_build")"
+  prev_repo="$(jq -r '.imageRepo // ""' "$last_build")"
+  prev_ref="$(jq -r '.imageRef // ""' "$last_build")"
+  prev_digest="$(jq -r '.imageDigest // ""' "$last_build")"
+  prev_tag="$(jq -r '.imageTag // ""' "$last_build")"
+fi
+
+if [ "$prev_hash" = "$artifact_hash" ] && [ "$prev_repo" = "$image_repo" ] &&
+   [[ "$prev_digest" =~ ^sha256:[a-f0-9]{64}$ && "$prev_ref" == *"@${prev_digest}" ]]; then
+  echo "Artifact không đổi (artifactHash=$artifact_hash); tái sử dụng image: $prev_ref"
+  image_tag="$prev_tag"
+  image_ref="$prev_ref"
+  image_digest="$prev_digest"
+else
+  image_tag="sha-${commit:0:12}"
+  image_tagged="${image_repo}:${image_tag}"
+  docker build --pull -t "$image_tagged" "$source_root"
+  docker run --rm "$image_tagged" --version
+
+  docker_cfg="$(mktemp -d)"
+  trap 'rm -rf "$docker_cfg"; docker rm -f "$POSTGRES_TEST_CONTAINER" >/dev/null 2>&1 || true' EXIT
+  export DOCKER_CONFIG="$docker_cfg"
+  printf '%s' "${DOCKER_PASS:?}" | docker login --username "${DOCKER_USER:?}" --password-stdin >/dev/null
+  docker push "$image_tagged"
+  image_ref="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image_tagged" \
+    | awk -v repo="${image_repo}@" 'index($0, repo) == 1 { print; exit }')"
+  [[ "$image_ref" =~ ^.+@(sha256:[a-f0-9]{64})$ ]] || {
+    echo "Không đọc được digest bất biến sau khi push image: $image_tagged" >&2
+    exit 1
+  }
+  image_digest="${BASH_REMATCH[1]}"
+  unset DOCKER_PASS
+fi
 
 jq -n --arg commit "$commit" --arg image "$image" --arg imageRepo "$image_repo" \
   --arg imageTag "$image_tag" --arg imageRef "$image_ref" --arg imageDigest "$image_digest" \
-  --arg build "$BUILD_NUMBER" --arg pipeline "$pipeline_commit" \
-  '{commit:$commit,postgresImage:$image,imageRepo:$imageRepo,imageTag:$imageTag,imageRef:$imageRef,imageDigest:$imageDigest,digest:$imageDigest,ciBuild:$build,pipelineCommit:$pipeline}' \
+  --arg artifactHash "$artifact_hash" --arg build "$BUILD_NUMBER" --arg pipeline "$pipeline_commit" \
+  '{commit:$commit,postgresImage:$image,imageRepo:$imageRepo,imageTag:$imageTag,imageRef:$imageRef,imageDigest:$imageDigest,digest:$imageDigest,artifactHash:$artifactHash,ciBuild:$build,pipelineCommit:$pipeline}' \
   > "$release_dir/release.json"
