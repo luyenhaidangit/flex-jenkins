@@ -52,7 +52,7 @@ require_tools() {
 
 # Đọc URL và token từ file Docker secret; không `source` file và không in token.
 load_vault_config() {
-  [ -r "$VAULT_FILE" ] || die "không đọc được $VAULT_FILE (token reader k8s-sync do job infra/openbao-sync tạo)"
+  [ -r "$VAULT_FILE" ] || die "không đọc được $VAULT_FILE (token reader k8s-sync do job common/openbao-sync tạo)"
   VAULT_URL="$(sed -n 's/^K8S_SYNC_VAULT_URL=//p' "$VAULT_FILE")"
   VAULT_TOKEN="$(sed -n 's/^K8S_SYNC_VAULT_TOKEN=//p' "$VAULT_FILE")"
   [ -n "$VAULT_URL" ] && [ -n "$VAULT_TOKEN" ] || die "$VAULT_FILE thiếu K8S_SYNC_VAULT_URL hoặc K8S_SYNC_VAULT_TOKEN"
@@ -79,8 +79,8 @@ read_openbao_secret() {
   VAULT_TOKEN=""
   case "$code" in
     200) ;;
-    403) die "OpenBao từ chối reader k8s-sync đọc $BAO_PATH (kiểm tra readers.list và job infra/openbao-sync)" ;;
-    404) die "OpenBao chưa có secret postgres ($BAO_PATH); chạy job infra/openbao-sync rồi điền giá trị" ;;
+    403) die "OpenBao từ chối reader k8s-sync đọc $BAO_PATH (kiểm tra readers.list và job common/openbao-sync)" ;;
+    404) die "OpenBao chưa có secret postgres ($BAO_PATH); chạy job common/openbao-sync rồi điền giá trị" ;;
     000) die "mất kết nối OpenBao khi đọc $BAO_PATH" ;;
     *) die "OpenBao trả mã HTTP $code khi đọc $BAO_PATH" ;;
   esac
