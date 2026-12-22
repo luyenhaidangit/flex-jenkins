@@ -37,7 +37,7 @@ pipeline {
                 input message: "Xác nhận ${params.MODE} trên flex_core với gói CI ${params.CI_BUILD}. Kiểm tra log xem trước và định danh artifact trước khi tiếp tục."
             }
         }
-        stage('Nâng cấp và xác minh') {
+        stage('Áp dụng và xác minh') {
             when { expression { params.MODE != 'PREVIEW' } }
             steps {
                 script { runDatabase(params.MODE) }

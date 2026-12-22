@@ -4,9 +4,47 @@ folder('database') {
 
 ['ci', 'deploy', 'pr'].each { action ->
     pipelineJob("database/flex-database-${action}") {
-        description(action == 'pr' ? 'Kiểm tra pull request trên agent database-pr cô lập.' : action == 'ci'
-            ? 'Kiểm thử main và lưu gói migration đã xác minh. Tự động nâng cấp khi FLEX_DB_AUTO_UPDATE=true trong cấu hình controller.'
-            : 'Chọn build CI để nâng cấp flex_core. PREVIEW là mặc định. UPDATE áp dụng thay đổi. RECONCILE đối soát lần chạy cũ. RESUME tiếp tục đúng gói bị gián đoạn sau phê duyệt.')
+        description((action == 'pr' ? '''
+            Kiểm tra pull request của flex-database trên agent database-pr cô lập.
+
+            CÁCH CHẠY
+            - Truyền PR_NUMBER (số nguyên dương) của pull request trên repo flex-database.
+
+            KẾT QUẢ
+            - Checkout nhánh PR và chạy kiểm thử migration cùng PostgreSQL phiên bản khớp manifest flex-k8s.
+            - Không đẩy image và không triển khai lên database dùng chung.
+
+            YÊU CẦU
+            - Agent Linux riêng có label database-pr, tách biệt khỏi master, Docker socket, OpenBao và mạng database.
+            - Cài sẵn Node.js, Liquibase/JDBC, POSTGRES_BIN khớp phiên bản và credential github-ssh.
+        ''' : action == 'ci' ? '''
+            Kiểm thử nhánh main của flex-database và đóng gói image migration bất biến.
+
+            CÁCH CHẠY
+            - Tự động kích hoạt qua GitHub Actions workflow (notify-jenkins) khi push vào main, hoặc chạy thủ công.
+
+            KẾT QUẢ
+            - Lưu release/release.json và đẩy Docker image khi nội dung artifact thay đổi.
+            - Tự xếp lịch database/flex-database-deploy (MODE=UPDATE) nếu có bản phát hành mới và FLEX_DB_AUTO_UPDATE=true.
+
+            YÊU CẦU
+            - Credential github-ssh để checkout flex-jenkins, flex-k8s và flex-database.
+            - Credential dockerhub-creds để đẩy image migration.
+        ''' : '''
+            Áp dụng hoặc đối soát gói migration flex_core từ một build CI đã kiểm thử.
+
+            CÁCH CHẠY
+            - Nhập CI_BUILD là số build của database/flex-database-ci.
+            - Chọn MODE: PREVIEW (mặc định, chỉ xem trước), UPDATE (áp dụng), RECONCILE (đối soát lần chạy cũ) hoặc RESUME (chạy tiếp gói bị gián đoạn).
+
+            KẾT QUẢ
+            - Luôn chạy bước xem trước và lưu artifact evidence/* trước khi thực thi thay đổi.
+            - MODE RECONCILE và RESUME dừng chờ phê duyệt thủ công trước khi áp dụng.
+
+            YÊU CẦU
+            - Job database/flex-database-ci đã tạo release/release.json cho số build tương ứng.
+            - Biến FLEX_DB_HOST, FLEX_DB_PORT và mật khẩu flex_core_db_password qua OpenBao.
+        ''').stripIndent().trim())
         if (action == 'deploy') {
             parameters {
                 stringParam('CI_BUILD', '', 'Số build của database/flex-database-ci')

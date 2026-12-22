@@ -9,7 +9,7 @@ pipeline {
         string(name: 'PR_NUMBER', defaultValue: '', description: 'Số pull request trên flex-database')
     }
     stages {
-        stage('Nạp pull request') {
+        stage('Lấy mã nguồn PR') {
             steps {
                 deleteDir()
                 script {

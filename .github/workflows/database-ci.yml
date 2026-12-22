@@ -1,4 +1,4 @@
-name: Kích hoạt CI database
+name: Trigger Database CI
 on:
   push:
     branches: [main]
@@ -9,7 +9,7 @@ jobs:
   notify-jenkins:
     runs-on: ubuntu-latest
     steps:
-      - name: Xếp lịch CI trên Jenkins
+      - name: Trigger flex-database-ci on Jenkins
         env:
           JENKINS_USER: ${{ secrets.JENKINS_USER }}
           JENKINS_API_TOKEN: ${{ secrets.JENKINS_API_TOKEN }}

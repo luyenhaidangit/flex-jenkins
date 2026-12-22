@@ -11,7 +11,7 @@ pipeline {
         copyArtifactPermission('/database/flex-database-deploy')
     }
     stages {
-        stage('Lấy source đã merge') {
+        stage('Lấy mã nguồn') {
             steps {
                 deleteDir()
                 checkout scm

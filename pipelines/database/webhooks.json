@@ -1,8 +1,0 @@
-{
-  "jenkinsUrl": "https://jenkins.luyenhaidangit.pro",
-  "repositories": [
-    "luyenhaidangit/flex-database",
-    "luyenhaidangit/flex-k8s",
-    "luyenhaidangit/flex-jenkins"
-  ]
-}
