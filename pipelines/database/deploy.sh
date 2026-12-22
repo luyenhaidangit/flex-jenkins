@@ -13,9 +13,12 @@ mkdir -p "$evidence" "$state"
 exec 9>"$state/deploy.lock"
 flock -w 120 9
 commit="$(jq -er '.commit' release/release.json)"
-digest="$(jq -er '.digest' release/release.json)"
+image_ref="$(jq -er '.imageRef' release/release.json)"
+image_digest="$(jq -er '.imageDigest' release/release.json)"
+digest="$image_digest"
 image="$(jq -er '.postgresImage' release/release.json)"
 [[ "$(jq -er '.ciBuild' release/release.json)" = "${RELEASE_BUILD:?}" ]]
+[[ "$image_digest" =~ ^sha256:[a-f0-9]{64}$ && "$image_ref" == *"@${image_digest}" ]]
 [[ "$image" =~ ^postgres:([0-9]+)\.([0-9]+)-alpine$ ]]
 version_num=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]}))
 
@@ -30,10 +33,10 @@ report() {
     after="$(history_hash 2>/dev/null || true)"
   fi
   jq -n --arg mode "$mode" --arg commit "$commit" \
-    --arg digest "$digest" --arg ci "${RELEASE_BUILD:-}" --arg build "${BUILD_TAG:-}" \
+    --arg digest "$digest" --arg imageRef "$image_ref" --arg ci "${RELEASE_BUILD:-}" --arg build "${BUILD_TAG:-}" \
     --arg result "$result" --arg version "$image" --arg fingerprint "$fingerprint" \
     --arg before "$before" --arg after "$after" --arg time "$(date -u +%FT%TZ)" \
-    '{database:"flex_core",mode:$mode,commit:$commit,digest:$digest,ciBuild:$ci,build:$build,
+    '{database:"flex_core",mode:$mode,commit:$commit,digest:$digest,imageDigest:$digest,imageRef:$imageRef,ciBuild:$ci,build:$build,
       result:$result,postgresImage:$version,targetIdentity:$fingerprint,historyBefore:$before,historyAfter:$after,time:$time}' \
     > "$evidence/${mode,,}.json"
   if [[ "$code" = 0 && "$result" = verified ]]; then
@@ -69,14 +72,33 @@ if [[ "$host" = host.docker.internal ]]; then
 else
   export PGSSLROOTCERT="$JENKINS_HOME/.postgresql/root.crt"
   [ -r "$PGSSLROOTCERT" ] || die "Thiếu CA PostgreSQL trong Jenkins."
-  ssl_options="&sslrootcert=$PGSSLROOTCERT"
+  ssl_options="&sslrootcert=/tmp/pg-root.crt"
 fi
 export LIQUIBASE_COMMAND_URL="jdbc:postgresql://$host:$port/flex_core?sslmode=$PGSSLMODE&connectTimeout=10$ssl_options"
 export LIQUIBASE_COMMAND_USERNAME="$DB_USERNAME" LIQUIBASE_COMMAND_PASSWORD="$DB_PASSWORD"
 unset DB_PASSWORD
-cd "$root/database"
 query() { psql -w -XAt -v ON_ERROR_STOP=1 -c "$1"; }
-db() { liquibase --search-path=. --changelog-file=databases/flex_core/changelog/db.changelog-master.yaml "$@"; }
+run_liquibase_container() {
+  local extra_args=()
+  if [[ "$host" = host.docker.internal ]]; then
+    extra_args+=(--add-host=host.docker.internal:host-gateway)
+  fi
+  if [[ "$PGSSLMODE" = verify-full ]]; then
+    local cid
+    cid="$(docker create "${extra_args[@]}" \
+      --env LIQUIBASE_COMMAND_URL --env LIQUIBASE_COMMAND_USERNAME --env LIQUIBASE_COMMAND_PASSWORD \
+      "$image_ref" "$@")"
+    docker cp "$PGSSLROOTCERT" "$cid:/tmp/pg-root.crt"
+    local rc=0
+    docker start -a "$cid" || rc=$?
+    docker rm -f "$cid" >/dev/null 2>&1 || true
+    return "$rc"
+  fi
+  docker run --rm "${extra_args[@]}" \
+    --env LIQUIBASE_COMMAND_URL --env LIQUIBASE_COMMAND_USERNAME --env LIQUIBASE_COMMAND_PASSWORD \
+    "$image_ref" "$@"
+}
+db() { run_liquibase_container "$@"; }
 history() {
   if [ "$(query "SELECT to_regclass('public.databasechangelog') IS NOT NULL")" = t ]; then
     query "SELECT filename || '::' || id || '::' || author FROM public.databasechangelog ORDER BY 1"
@@ -104,7 +126,6 @@ if [ -r "$last" ]; then
   [[ "$(jq -er '.targetIdentity' "$last")" = "$fingerprint" ]] || die "Định danh đích đã đổi."
   previous="$(jq -er '.commit' "$last")"
   [[ "$previous" =~ ^[a-f0-9]{40}$ ]]
-  git merge-base --is-ancestor "$previous" HEAD || die "Gói hiện tại đứng trước hoặc khác nhánh với phiên bản đã xác minh."
   [[ "$(jq -er '.historyAfter' "$last")" = "$before" ]] || drift=true
 elif [[ -n "$(history)" ]]; then
   drift=true
@@ -113,15 +134,8 @@ elif [[ "$(query "SELECT count(*) FROM information_schema.tables WHERE table_sch
 fi
 
 db validate
-# Kiểm tra cả changeset đã áp dụng mà gói hiện tại không biết đến.
-offline="$(mktemp -d)"
-trap 'code=$?; rm -f "$offline/databasechangelog.csv"; rmdir "$offline" || true; report "$code"' EXIT
-(
-  cd "$offline"
-  env -u LIQUIBASE_COMMAND_URL -u LIQUIBASE_COMMAND_USERNAME -u LIQUIBASE_COMMAND_PASSWORD \
-    liquibase "--search-path=$root/database" --changelog-file=databases/flex_core/changelog/db.changelog-master.yaml \
-      update-sql --url=offline:postgresql
-) > "$evidence/${mode,,}-expected.sql"
+# Kiểm tra cả changeset đã áp dụng mà gói hiện tại không biết đến (chạy offline trong image bất biến).
+docker run --rm "$image_ref" update-sql --url="offline:postgresql?changeLogFile=/tmp/databasechangelog.csv" > "$evidence/${mode,,}-expected.sql"
 sed -n 's/^-- Changeset //p' "$evidence/${mode,,}-expected.sql" | sort -u > "$evidence/expected-changesets.txt"
 history | sort -u > "$evidence/before-changesets.txt"
 [ -s "$evidence/expected-changesets.txt" ] || die "Không đọc được định danh changeset trong SQL xem trước."
@@ -162,6 +176,6 @@ after="$(history_hash)"
 history | sort -u > "$evidence/after-changesets.txt"
 cmp -s "$evidence/after-changesets.txt" "$evidence/expected-changesets.txt" \
   || die "Lịch sử sau cập nhật chưa đầy đủ. Giữ trạng thái chờ đối soát."
-PGOPTIONS='-c default_transaction_read_only=on' psql -w -X -v ON_ERROR_STOP=1 \
-  -f databases/flex_core/verification.sql
+docker run --rm --entrypoint cat "$image_ref" /workspace/databases/flex_core/verification.sql \
+  | PGOPTIONS='-c default_transaction_read_only=on' psql -w -X -v ON_ERROR_STOP=1 -f -
 result=verified

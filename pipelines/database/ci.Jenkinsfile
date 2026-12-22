@@ -1,5 +1,8 @@
 pipeline {
     agent { label 'master' }
+    environment {
+        DB_IMAGE_REPO = "${env.FLEX_DB_IMAGE_REPO ?: 'luyenhaidangit/flex-database'}"
+    }
     options {
         skipDefaultCheckout()
         disableConcurrentBuilds()
@@ -22,9 +25,11 @@ pipeline {
         }
         stage('Kiểm thử và đóng gói') {
             steps {
-                sh 'bash pipelines/database/ci.sh'
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    sh 'bash pipelines/database/ci.sh'
+                }
                 script {
-                    env.PUBLISHED = fileExists('release/migrations.tar')
+                    env.PUBLISHED = fileExists('release/release.json')
                 }
                 archiveArtifacts artifacts: 'release/*', allowEmptyArchive: true, fingerprint: true
                 sh '''set -eu

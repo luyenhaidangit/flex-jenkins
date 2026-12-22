@@ -6,6 +6,11 @@ pipeline_commit="$(git rev-parse HEAD)"
 source_root="$PWD/database"
 release_dir="$PWD/release"
 state_dir="${JENKINS_HOME:?}/flex-database"
+image_repo="${DB_IMAGE_REPO:?}"
+[[ "$image_repo" =~ ^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || {
+  echo "DB_IMAGE_REPO không hợp lệ: $image_repo" >&2
+  exit 1
+}
 image="$(sed -nE 's/^ +image: (postgres:[0-9]+\.[0-9]+-alpine)( +#.*)?$/\1/p' platform/manifests/postgres/deployment.yaml)"
 [[ "$image" =~ ^postgres:[0-9]+\.[0-9]+-alpine$ ]]
 cd "$source_root"
@@ -13,8 +18,9 @@ commit="$(git rev-parse HEAD)"
 last_build="$state_dir/last-ci.json"
 if [ -r "$last_build" ] && [ "$(jq -r '.commit' "$last_build")" = "$commit" ] &&
    [ "$(jq -r '.postgresImage' "$last_build")" = "$image" ] &&
-   [ "$(jq -r '.pipelineCommit' "$last_build")" = "$pipeline_commit" ]; then
-  echo "Commit và phiên bản PostgreSQL đã được kiểm thử."
+   [ "$(jq -r '.pipelineCommit' "$last_build")" = "$pipeline_commit" ] &&
+   [ "$(jq -r '.imageRepo // ""' "$last_build")" = "$image_repo" ]; then
+  echo "Commit, image repo và phiên bản PostgreSQL đã được kiểm thử."
   exit 0
 fi
 
@@ -49,7 +55,28 @@ for attempt in {1..45}; do
 done
 docker exec "$POSTGRES_TEST_CONTAINER" pg_isready -h 127.0.0.1 -p "$POSTGRES_TEST_PORT" -U flex_test
 npm run test:postgres
-git archive "$commit" databases/flex_core/changelog databases/flex_core/verification.sql > "$release_dir/migrations.tar"
-digest="$(sha256sum "$release_dir/migrations.tar" | cut -d' ' -f1)"
-jq -n --arg commit "$commit" --arg image "$image" --arg digest "$digest" --arg build "$BUILD_NUMBER" --arg pipeline "$pipeline_commit" \
-  '{commit:$commit,postgresImage:$image,digest:$digest,ciBuild:$build,pipelineCommit:$pipeline}' > "$release_dir/release.json"
+
+image_tag="sha-${commit:0:12}"
+image_tagged="${image_repo}:${image_tag}"
+docker build --pull -t "$image_tagged" "$source_root"
+docker run --rm "$image_tagged" --version
+
+docker_cfg="$(mktemp -d)"
+trap 'rm -rf "$docker_cfg"; docker rm -f "$POSTGRES_TEST_CONTAINER" >/dev/null 2>&1 || true' EXIT
+export DOCKER_CONFIG="$docker_cfg"
+printf '%s' "${DOCKER_PASS:?}" | docker login --username "${DOCKER_USER:?}" --password-stdin >/dev/null
+docker push "$image_tagged"
+image_ref="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image_tagged" \
+  | awk -v repo="${image_repo}@" 'index($0, repo) == 1 { print; exit }')"
+[[ "$image_ref" =~ ^.+@(sha256:[a-f0-9]{64})$ ]] || {
+  echo "Không đọc được digest bất biến sau khi push image: $image_tagged" >&2
+  exit 1
+}
+image_digest="${BASH_REMATCH[1]}"
+unset DOCKER_PASS
+
+jq -n --arg commit "$commit" --arg image "$image" --arg imageRepo "$image_repo" \
+  --arg imageTag "$image_tag" --arg imageRef "$image_ref" --arg imageDigest "$image_digest" \
+  --arg build "$BUILD_NUMBER" --arg pipeline "$pipeline_commit" \
+  '{commit:$commit,postgresImage:$image,imageRepo:$imageRepo,imageTag:$imageTag,imageRef:$imageRef,imageDigest:$imageDigest,digest:$imageDigest,ciBuild:$build,pipelineCommit:$pipeline}' \
+  > "$release_dir/release.json"

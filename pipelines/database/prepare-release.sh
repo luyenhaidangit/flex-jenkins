@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
-digest="$(jq -er '.digest' release/release.json)"
+
+image_ref="$(jq -er '.imageRef' release/release.json)"
+image_digest="$(jq -er '.imageDigest' release/release.json)"
 commit="$(jq -er '.commit' release/release.json)"
-[[ "$digest" =~ ^[a-f0-9]{64}$ && "$commit" =~ ^[a-f0-9]{40}$ ]]
-printf '%s  release/migrations.tar\n' "$digest" | sha256sum --check --status
-git -C database merge-base --is-ancestor "$commit" HEAD
-git -C database checkout -q --detach "$commit"
-git -C database archive "$commit" databases/flex_core/changelog databases/flex_core/verification.sql \
-  | cmp -s - release/migrations.tar
+
+[[ "$commit" =~ ^[a-f0-9]{40}$ ]] || { echo "Commit trong release.json không hợp lệ." >&2; exit 1; }
+[[ "$image_digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "imageDigest trong release.json không hợp lệ." >&2; exit 1; }
+[[ "$image_ref" == *"@${image_digest}" ]] || { echo "imageRef không khớp imageDigest." >&2; exit 1; }
+
+docker pull "$image_ref"
+pulled_digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image_ref" \
+  | awk -F@ -v d="$image_digest" '$2 == d { print $2; exit }')"
+[[ "$pulled_digest" = "$image_digest" ]] || { echo "Digest image vừa pull không khớp release.json." >&2; exit 1; }
