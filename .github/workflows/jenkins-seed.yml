@@ -1,0 +1,29 @@
+name: Trigger Jenkins Seed Job
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'job-dsl/**/*.groovy'
+      - '.github/workflows/jenkins-seed.yml'
+
+permissions: {}
+
+jobs:
+  notify-jenkins:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger seed job on Jenkins
+        env:
+          JENKINS_USER: ${{ secrets.JENKINS_USER }}
+          JENKINS_API_TOKEN: ${{ secrets.JENKINS_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${JENKINS_USER:?Thiếu secret JENKINS_USER}"
+          : "${JENKINS_API_TOKEN:?Thiếu secret JENKINS_API_TOKEN}"
+          status="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' \
+            --user "$JENKINS_USER:$JENKINS_API_TOKEN" --request POST \
+            'https://jenkins.luyenhaidangit.pro/job/seed/build')"
+          if [[ "$status" != 201 ]]; then
+            echo "Jenkins không xác nhận xếp lịch Seed Job (HTTP $status)." >&2
+            exit 1
+          fi

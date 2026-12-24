@@ -2,6 +2,9 @@ name: Trigger Database CI
 on:
   push:
     branches: [main]
+    paths:
+      - 'pipelines/database/**'
+      - '.github/workflows/database-ci.yml'
 
 permissions: {}
 
