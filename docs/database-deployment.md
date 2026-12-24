@@ -81,7 +81,7 @@ gh secret list --repo luyenhaidangit/flex-jenkins
 1. Cấp phát riêng `flex_core` theo hướng dẫn trong `flex-k8s`. Kiểm tra kết nối bằng role `flex_core_migrator`.
 2. Dùng image Jenkins đã đóng gói Liquibase, JDBC, Node.js và psql. Seed job đọc Job DSL và Jenkinsfile từ `main` của `flex-jenkins`.
 3. Đặt `FLEX_DB_HOST` và `FLEX_DB_PORT` trong cấu hình Compose của Jenkins. Với Jenkins và PostgreSQL trên cùng VPS có thể dùng `host.docker.internal` và NodePort riêng giới hạn bằng firewall; các đích khác dùng TLS xác thực hostname và cần đặt chứng chỉ CA PostgreSQL tại `$JENKINS_HOME/.postgresql/root.crt`. Job dùng khóa `flex_core_db_password` qua reader OpenBao hiện có.
-4. Chạy job CI, rồi chạy Deploy với `PREVIEW`. Xem artifact xem trước và xác nhận đích. Chạy `UPDATE` khi sẵn sàng. Sau lần nghiệm thu đầu tiên, đặt `FLEX_DB_AUTO_UPDATE=true` để các bản build mới tự xếp lịch cập nhật.
+4. Chạy job CI, rồi chạy Deploy với `PREVIEW`. Xem artifact xem trước và xác nhận đích. Chạy `UPDATE` thủ công khi sẵn sàng (CI không tự động gọi CD).
 5. Job `database/flex-database-pr` nhận số PR và cần agent Linux riêng có label `database-pr`, Node.js, Liquibase/JDBC, bộ PostgreSQL cùng phiên bản ở `POSTGRES_BIN` và một user không phải root. Cô lập agent khỏi Docker socket, OpenBao, controller và mạng database dùng chung. Có thể gọi job này từ tích hợp sự kiện PR của tổ chức.
 
 ## Bằng chứng và xử lý lần chạy lỗi

@@ -26,7 +26,7 @@ folder('database') {
 
             KẾT QUẢ
             - Lưu release/release.json và đẩy Docker image khi nội dung artifact thay đổi.
-            - Tự xếp lịch database/flex-database-deploy (MODE=UPDATE) nếu có bản phát hành mới và FLEX_DB_AUTO_UPDATE=true.
+            - Không tự động triển khai; chạy database/flex-database-deploy thủ công sau khi xem trước (PREVIEW).
 
             YÊU CẦU
             - Credential github-ssh để checkout flex-jenkins, flex-k8s và flex-database.

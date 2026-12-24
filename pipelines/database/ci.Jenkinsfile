@@ -28,9 +28,6 @@ pipeline {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
                     sh 'bash pipelines/database/ci.sh'
                 }
-                script {
-                    env.PUBLISHED = fileExists('release/release.json')
-                }
                 archiveArtifacts artifacts: 'release/*', allowEmptyArchive: true, fingerprint: true
                 sh '''set -eu
                 if test -f release/release.json; then
@@ -38,18 +35,6 @@ pipeline {
                     cp release/release.json "$JENKINS_HOME/flex-database/last-ci.tmp"
                     mv "$JENKINS_HOME/flex-database/last-ci.tmp" "$JENKINS_HOME/flex-database/last-ci.json"
                 fi'''
-            }
-        }
-    }
-    post {
-        success {
-            script {
-                if (env.PUBLISHED == 'true' && env.FLEX_DB_AUTO_UPDATE == 'true') {
-                    build job: 'flex-database-deploy', wait: false, parameters: [
-                        string(name: 'CI_BUILD', value: env.BUILD_NUMBER),
-                        string(name: 'MODE', value: 'UPDATE')
-                    ]
-                }
             }
         }
     }

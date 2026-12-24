@@ -27,6 +27,7 @@ bash -n shared/host-runner/host-ssh.sh shared/host-runner/run-on-host.sh shared/
 
 - NEVER sửa hoặc xóa job, cấu hình hay `host-*.sh` bên `flex-environment` khi chưa có yêu cầu bàn giao cụ thể.
 - NEVER đưa token, mật khẩu, SSH key hoặc secret vào repo; chỉ tham chiếu credential ID trong Jenkins.
+- NEVER để job CI tự động gọi/xếp lịch job CD (deploy); bước CD phải do người vận hành chủ động kích hoạt riêng sau khi kiểm tra kết quả hoặc preview.
 
 ## Ask, don't assume
 
