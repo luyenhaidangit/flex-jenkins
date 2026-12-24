@@ -22,10 +22,10 @@ folder('database') {
             Kiểm thử nhánh main của flex-database và đóng gói image migration bất biến.
 
             CÁCH CHẠY
-            - Tự động kích hoạt qua GitHub Actions workflow (notify-jenkins) khi push vào main, hoặc chạy thủ công.
+            - Tự động kích hoạt qua GitHub Actions workflow (notify-jenkins) khi push vào main kèm TRIGGER_REPO và TRIGGER_COMMIT, hoặc chạy thủ công (để trống = lấy HEAD main).
 
             KẾT QUẢ
-            - Lưu release/release.json và đẩy Docker image khi nội dung artifact thay đổi.
+            - Lưu release/release.json (gồm databaseCommit, pipelineCommit, platformCommit, postgresImageDigest) và đẩy Docker image khi nội dung artifact thay đổi.
             - Không tự động triển khai; chạy database/flex-database-deploy thủ công sau khi xem trước (PREVIEW).
 
             YÊU CẦU
@@ -46,7 +46,12 @@ folder('database') {
             - Job database/flex-database-ci đã tạo release/release.json cho số build tương ứng.
             - Biến FLEX_DB_HOST, FLEX_DB_PORT và mật khẩu flex_core_db_password qua OpenBao.
         ''').stripIndent().trim())
-        if (action == 'deploy') {
+        if (action == 'ci') {
+            parameters {
+                stringParam('TRIGGER_REPO', '', 'Repo kích hoạt (flex-database, flex-k8s hoặc flex-jenkins)')
+                stringParam('TRIGGER_COMMIT', '', 'SHA commit (40 ký tự hex) kích hoạt CI')
+            }
+        } else if (action == 'deploy') {
             parameters {
                 stringParam('CI_BUILD', '', 'Số build của database/flex-database-ci')
                 choiceParam('MODE', ['PREVIEW', 'UPDATE', 'RECONCILE', 'RESUME'], 'Hành động triển khai')

@@ -3,6 +3,9 @@ set -euo pipefail
 umask 077
 
 pipeline_commit="$(git rev-parse HEAD)"
+platform_commit="$(git -C platform rev-parse HEAD)"
+trigger_repo="${TRIGGER_REPO:-}"
+trigger_commit="${TRIGGER_COMMIT:-}"
 source_root="$PWD/database"
 release_dir="$PWD/release"
 state_dir="${JENKINS_HOME:?}/flex-database"
@@ -16,11 +19,12 @@ image="$(sed -nE 's/^ +image: (postgres:[0-9]+\.[0-9]+-alpine)( +#.*)?$/\1/p' pl
 cd "$source_root"
 commit="$(git rev-parse HEAD)"
 last_build="$state_dir/last-ci.json"
-if [ -r "$last_build" ] && [ "$(jq -r '.commit' "$last_build")" = "$commit" ] &&
-   [ "$(jq -r '.postgresImage' "$last_build")" = "$image" ] &&
-   [ "$(jq -r '.pipelineCommit' "$last_build")" = "$pipeline_commit" ] &&
+if [ -r "$last_build" ] && [ "$(jq -r '.commit // ""' "$last_build")" = "$commit" ] &&
+   [ "$(jq -r '.postgresImage // ""' "$last_build")" = "$image" ] &&
+   [ "$(jq -r '.pipelineCommit // ""' "$last_build")" = "$pipeline_commit" ] &&
+   [ "$(jq -r '.platformCommit // ""' "$last_build")" = "$platform_commit" ] &&
    [ "$(jq -r '.imageRepo // ""' "$last_build")" = "$image_repo" ]; then
-  echo "Commit, image repo và phiên bản PostgreSQL đã được kiểm thử."
+  echo "Commit (database/pipeline/platform), image repo và phiên bản PostgreSQL đã được kiểm thử."
   exit 0
 fi
 
@@ -54,6 +58,8 @@ for attempt in {1..45}; do
   sleep 1
 done
 docker exec "$POSTGRES_TEST_CONTAINER" pg_isready -h 127.0.0.1 -p "$POSTGRES_TEST_PORT" -U flex_test
+postgres_image_digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" \
+  | awk -F@ '/@sha256:[a-f0-9]{64}$/ { print $2; exit }')"
 npm run test:postgres
 
 artifact_hash="$(
@@ -105,8 +111,11 @@ else
   unset DOCKER_PASS
 fi
 
-jq -n --arg commit "$commit" --arg image "$image" --arg imageRepo "$image_repo" \
-  --arg imageTag "$image_tag" --arg imageRef "$image_ref" --arg imageDigest "$image_digest" \
-  --arg artifactHash "$artifact_hash" --arg build "$BUILD_NUMBER" --arg pipeline "$pipeline_commit" \
-  '{commit:$commit,postgresImage:$image,imageRepo:$imageRepo,imageTag:$imageTag,imageRef:$imageRef,imageDigest:$imageDigest,digest:$imageDigest,artifactHash:$artifactHash,ciBuild:$build,pipelineCommit:$pipeline}' \
+jq -n --arg commit "$commit" --arg databaseCommit "$commit" --arg platformCommit "$platform_commit" \
+  --arg image "$image" --arg postgresImageDigest "$postgres_image_digest" \
+  --arg imageRepo "$image_repo" --arg imageTag "$image_tag" --arg imageRef "$image_ref" \
+  --arg imageDigest "$image_digest" --arg artifactHash "$artifact_hash" \
+  --arg build "$BUILD_NUMBER" --arg pipeline "$pipeline_commit" \
+  --arg triggerRepo "$trigger_repo" --arg triggerCommit "$trigger_commit" \
+  '{commit:$commit,databaseCommit:$databaseCommit,pipelineCommit:$pipeline,platformCommit:$platformCommit,postgresImage:$image,postgresImageDigest:$postgresImageDigest,imageRepo:$imageRepo,imageTag:$imageTag,imageRef:$imageRef,imageDigest:$imageDigest,digest:$imageDigest,artifactHash:$artifactHash,ciBuild:$build,triggerRepo:$triggerRepo,triggerCommit:$triggerCommit}' \
   > "$release_dir/release.json"

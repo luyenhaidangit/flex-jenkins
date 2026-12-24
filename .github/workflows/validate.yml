@@ -1,0 +1,44 @@
+name: Validate Jenkins Repo
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Static checks & unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check shell syntax
+        run: |
+          set -euo pipefail
+          bash -n \
+            pipelines/database/ci.sh \
+            pipelines/database/deploy.sh \
+            pipelines/database/prepare-release.sh \
+            shared/host-runner/host-ssh.sh \
+            shared/host-runner/run-on-host.sh \
+            shared/host-runner/actions/*.sh \
+            pipelines/infra/k8s-secret-sync.sh \
+            pipelines/infra/install-tools/liquibase/install-liquibase.sh \
+            scripts/init-swap.sh
+
+      - name: Run host-runner tests
+        run: bash tests/host-runner.test.sh
+
+      - name: Validate workflow YAML
+        run: |
+          python3 -c "import glob, yaml; [yaml.safe_load(open(p)) for p in glob.glob('.github/workflows/*.yml')]; print('YAML OK')"
+
+      - name: Enforce CI does not trigger CD
+        run: |
+          set -euo pipefail
+          if grep -rnE "build[[:space:]]+job:.*deploy" pipelines/database/ci.Jenkinsfile; then
+            echo "LỖI: CI pipeline không được tự động gọi job deploy (CD)." >&2
+            exit 1
+          fi

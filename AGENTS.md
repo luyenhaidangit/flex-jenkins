@@ -22,6 +22,7 @@ bash -n shared/host-runner/host-ssh.sh shared/host-runner/run-on-host.sh shared/
 - Job CI chạy theo thay đổi Git dùng `pollSCM` hoặc webhook. Dùng `cron` cho job có nhiệm vụ chạy theo giờ kể cả khi đầu vào không đổi. Thoát sớm sau checkout vẫn tạo build.
 - Mỗi trigger có một nơi khai báo trong Job DSL hoặc Jenkinsfile. Trước khi chuyển nơi khai báo, kiểm tra trigger trên Jenkins và xác nhận lịch vẫn tồn tại sau khi Seed Job chạy.
 - Khi sửa trigger CI, xác nhận loại trigger và các repo được theo dõi trên Jenkins. Kiểm tra ít nhất một lượt polling khi source không đổi để xác nhận hàng đợi và số build không tăng.
+- Với job CI nhận sự kiện từ nhiều repo (qua GitHub Actions), truyền `TRIGGER_REPO` và `TRIGGER_COMMIT` (`buildWithParameters`), checkout đúng SHA kích hoạt nếu có, và ghi đầy đủ commit thực tế của từng repo cùng digest image nền vào metadata phát hành (`release.json`).
 
 ## Boundaries — NEVER
 
