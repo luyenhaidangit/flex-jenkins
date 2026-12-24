@@ -1,5 +1,9 @@
 pipeline {
     agent { label 'master' }
+    environment {
+        DB_STATE_REPO = "${env.FLEX_DB_STATE_REPO ?: 'git@github.com:luyenhaidangit/flex-database-state.git'}"
+        DB_STATE_BRANCH = "${env.FLEX_DB_STATE_BRANCH ?: 'main'}"
+    }
     options {
         skipDefaultCheckout()
         disableConcurrentBuilds()
@@ -58,7 +62,9 @@ pipeline {
 }
 
 def runDatabase(String action) {
-    withEnv(["DEPLOY_ENV=${params.ENVIRONMENT}", "DEPLOY_MODE=${action}", "RELEASE_BUILD=${params.CI_BUILD}"]) {
-        sh 'bash pipelines/database/deploy.sh'
+    withCredentials([sshUserPrivateKey(credentialsId: 'db-state-git-ssh', keyFileVariable: 'DB_STATE_SSH_KEY')]) {
+        withEnv(["DEPLOY_ENV=${params.ENVIRONMENT}", "DEPLOY_MODE=${action}", "RELEASE_BUILD=${params.CI_BUILD}"]) {
+            sh 'bash pipelines/database/deploy.sh'
+        }
     }
 }

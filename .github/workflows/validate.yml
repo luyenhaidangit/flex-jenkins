@@ -21,6 +21,7 @@ jobs:
             pipelines/database/ci.sh \
             pipelines/database/deploy.sh \
             pipelines/database/prepare-release.sh \
+            pipelines/database/state-git.sh \
             shared/host-runner/host-ssh.sh \
             shared/host-runner/run-on-host.sh \
             shared/host-runner/actions/*.sh \
@@ -30,6 +31,9 @@ jobs:
 
       - name: Run host-runner tests
         run: bash tests/host-runner.test.sh
+
+      - name: Run database state-git tests
+        run: bash tests/database-state-git.test.sh
 
       - name: Validate workflow YAML
         run: |

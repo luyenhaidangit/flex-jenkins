@@ -31,6 +31,7 @@ folder('database') {
             YÊU CẦU
             - Credential github-ssh để checkout flex-jenkins, flex-k8s và flex-database.
             - Credential dockerhub-creds để đẩy image migration.
+            - Credential db-state-git-ssh (Deploy Key có quyền ghi) cho repo Private Git State (FLEX_DB_STATE_REPO).
         ''' : '''
             Áp dụng hoặc đối soát gói migration flex_core từ một build CI đã kiểm thử.
 
@@ -46,6 +47,7 @@ folder('database') {
             YÊU CẦU
             - Job database/flex-database-ci đã tạo release/release.json cho số build tương ứng.
             - Biến FLEX_DB_HOST, FLEX_DB_PORT và mật khẩu flex_core_db_password qua OpenBao.
+            - Credential db-state-git-ssh (Deploy Key có quyền ghi) cho repo Private Git State (FLEX_DB_STATE_REPO).
         ''').stripIndent().trim())
         if (action == 'ci') {
             parameters {

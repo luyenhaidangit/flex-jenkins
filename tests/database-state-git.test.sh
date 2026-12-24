@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+helper="$repo/pipelines/database/state-git.sh"
+temp="$(mktemp -d)"
+trap 'rm -rf -- "$temp"' EXIT
+
+bare="$temp/state.git"
+seed="$temp/seed"
+git init --bare --initial-branch=main "$bare" >/dev/null
+git clone "$bare" "$seed" >/dev/null 2>&1
+git -C "$seed" config user.name "test"
+git -C "$seed" config user.email "test@flex.local"
+printf '# flex-database-state\n' > "$seed/README.md"
+git -C "$seed" add README.md
+git -C "$seed" commit -m "init" >/dev/null
+git -C "$seed" push -u origin main >/dev/null 2>&1
+
+# 1. Test state_init + state_commit_and_push cơ bản và bỏ qua khi không đổi
+(
+  source "$helper"
+  export DB_STATE_REPO="$bare"
+  export DB_STATE_BRANCH="main"
+  export DB_STATE_DIR="$temp/work-1"
+  export DB_STATE_PUSH_RETRIES=2
+
+  state_init
+  mkdir -p "$DB_STATE_DIR/ci"
+  printf '{"commit":"1111111111111111111111111111111111111111"}\n' > "$DB_STATE_DIR/ci/last-ci.json"
+  state_commit_and_push "ci: build 1" "ci/last-ci.json"
+
+  before_rev="$(git -C "$bare" rev-parse main)"
+  # Không có thay đổi -> không tạo commit rỗng
+  state_commit_and_push "ci: no-op" "ci/last-ci.json"
+  after_rev="$(git -C "$bare" rev-parse main)"
+  [ "$before_rev" = "$after_rev" ]
+
+  state_cleanup
+  [ ! -e "$DB_STATE_DIR" ]
+)
+
+# 2. Test 2 tiến trình (CI & CD) push đồng thời trên 2 file khác nhau -> tự rebase sạch
+(
+  source "$helper"
+  export DB_STATE_REPO="$bare"
+  export DB_STATE_BRANCH="main"
+  export DB_STATE_PUSH_RETRIES=3
+
+  export DB_STATE_DIR="$temp/work-ci"
+  state_init
+
+  (
+    source "$helper"
+    export DB_STATE_REPO="$bare"
+    export DB_STATE_BRANCH="main"
+    export DB_STATE_DIR="$temp/work-cd"
+    state_init
+    mkdir -p "$DB_STATE_DIR/databases/flex_core/dev"
+    printf '{"commit":"2222222222222222222222222222222222222222"}\n' > "$DB_STATE_DIR/databases/flex_core/dev/pending.json"
+    state_commit_and_push "cd: pending" "databases/flex_core/dev/pending.json"
+    state_cleanup
+  )
+
+  # Tiến trình CI đang ở commit cũ nhưng sửa file khác -> push lần 1 lỗi non-ff, tự pull --rebase và push thành công
+  printf '{"commit":"2222222222222222222222222222222222222222"}\n' > "$DB_STATE_DIR/ci/last-ci.json"
+  state_commit_and_push "ci: build 2" "ci/last-ci.json"
+  state_cleanup
+)
+
+# 3. Test xóa pending.json + ghi last-success.json, và xử lý file không tồn tại an toàn
+(
+  source "$helper"
+  export DB_STATE_REPO="$bare"
+  export DB_STATE_BRANCH="main"
+  export DB_STATE_DIR="$temp/work-cd-2"
+  state_init
+  [ -f "$DB_STATE_DIR/databases/flex_core/dev/pending.json" ]
+  printf '{"result":"verified"}\n' > "$DB_STATE_DIR/databases/flex_core/dev/last-success.json"
+  rm -f "$DB_STATE_DIR/databases/flex_core/dev/pending.json"
+  state_commit_and_push "cd: verified" "databases/flex_core/dev/last-success.json" "databases/flex_core/dev/pending.json"
+
+  # Gọi lại khi pending.json không còn tồn tại lẫn không còn tracked -> vẫn không lỗi
+  printf '{"result":"verified-2"}\n' > "$DB_STATE_DIR/databases/flex_core/dev/last-success.json"
+  state_commit_and_push "cd: verified 2" "databases/flex_core/dev/last-success.json" "databases/flex_core/dev/pending.json"
+  state_cleanup
+)
+
+verify="$temp/verify"
+git clone "$bare" "$verify" >/dev/null 2>&1
+[ -f "$verify/ci/last-ci.json" ]
+[ -f "$verify/databases/flex_core/dev/last-success.json" ]
+[ ! -e "$verify/databases/flex_core/dev/pending.json" ]
+grep -Fq '"verified-2"' "$verify/databases/flex_core/dev/last-success.json"
+
+# 4. Test fail-fast khi repo SSH thiếu khóa DB_STATE_SSH_KEY
+if (
+  source "$helper"
+  export DB_STATE_REPO="git@github.com:luyenhaidangit/flex-database-state.git"
+  export DB_STATE_BRANCH="main"
+  export DB_STATE_DIR="$temp/work-fail"
+  unset DB_STATE_SSH_KEY
+  state_init
+) >"$temp/err.log" 2>&1; then
+  echo "LỖI: Đáng lẽ phải fail khi thiếu DB_STATE_SSH_KEY." >&2
+  exit 1
+fi
+grep -Fq 'DB_STATE_SSH_KEY' "$temp/err.log"
+
+echo "OK: database-state-git.test.sh passed"

@@ -2,28 +2,41 @@
 set -euo pipefail
 umask 077
 
+pipeline_root="$PWD"
 pipeline_commit="$(git rev-parse HEAD)"
 platform_commit="$(git -C platform rev-parse HEAD)"
 trigger_repo="${TRIGGER_REPO:-}"
 trigger_commit="${TRIGGER_COMMIT:-}"
-source_root="$PWD/database"
-release_dir="$PWD/release"
-state_dir="${JENKINS_HOME:?}/flex-database"
+source_root="$pipeline_root/database"
+release_dir="$pipeline_root/release"
 image_repo="${DB_IMAGE_REPO:?}"
 [[ "$image_repo" =~ ^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || {
   echo "DB_IMAGE_REPO không hợp lệ: $image_repo" >&2
   exit 1
 }
+
+source "$pipeline_root/pipelines/database/state-git.sh"
+docker_cfg=""
+POSTGRES_TEST_CONTAINER=""
+cleanup() {
+  if [ -n "${docker_cfg:-}" ]; then rm -rf -- "$docker_cfg"; fi
+  if [ -n "${POSTGRES_TEST_CONTAINER:-}" ]; then docker rm -f "$POSTGRES_TEST_CONTAINER" >/dev/null 2>&1 || true; fi
+  state_cleanup
+}
+trap cleanup EXIT
+state_init
+state_dir="$DB_STATE_DIR"
+
 image="$(sed -nE 's/^ +image: (postgres:[0-9]+\.[0-9]+-alpine)( +#.*)?$/\1/p' platform/manifests/postgres/deployment.yaml)"
 [[ "$image" =~ ^postgres:[0-9]+\.[0-9]+-alpine$ ]]
 cd "$source_root"
 commit="$(git rev-parse HEAD)"
 
-# Thu thập các baseline cần kiểm thử: state riêng theo từng môi trường, state cũ (nếu còn),
+# Thu thập các baseline cần kiểm thử từ Private Git State theo từng môi trường,
 # và các ref bổ sung qua DB_BASELINE_REFS (phân tách bằng dấu phẩy hoặc khoảng trắng).
 baseline_candidates=()
 shopt -s nullglob
-for state_file in "$state_dir/flex_core"/*/last-success.json "$state_dir/flex_core/last-success.json"; do
+for state_file in "$state_dir/databases/flex_core"/*/last-success.json; do
   [ -r "$state_file" ] || continue
   baseline_candidates+=("$(jq -er '.commit' "$state_file")")
 done
@@ -56,7 +69,7 @@ else
   baselines_json="[]"
 fi
 
-last_build="$state_dir/last-ci.json"
+last_build="$state_dir/ci/last-ci.json"
 if [ -r "$last_build" ] && [ "$(jq -r '.commit // ""' "$last_build")" = "$commit" ] &&
    [ "$(jq -r '.postgresImage // ""' "$last_build")" = "$image" ] &&
    [ "$(jq -r '.pipelineCommit // ""' "$last_build")" = "$pipeline_commit" ] &&
@@ -86,7 +99,6 @@ export POSTGRES_TEST_CONTAINER="flex-db-ci-$BUILD_NUMBER"
 export POSTGRES_TEST_PORT=55432
 export POSTGRES_TEST_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
 export POSTGRES_PASSWORD="$POSTGRES_TEST_PASSWORD"
-trap 'docker rm -f "$POSTGRES_TEST_CONTAINER" >/dev/null 2>&1 || true' EXIT
 docker run -d --rm --name "$POSTGRES_TEST_CONTAINER" --network "container:$(hostname)" \
   -e POSTGRES_PASSWORD -e POSTGRES_USER=flex_test -e POSTGRES_DB=postgres "$image" \
   -c "port=$POSTGRES_TEST_PORT" -c listen_addresses=127.0.0.1 >/dev/null
@@ -151,7 +163,6 @@ else
   docker run --rm "$image_tagged" --version
 
   docker_cfg="$(mktemp -d)"
-  trap 'rm -rf "$docker_cfg"; docker rm -f "$POSTGRES_TEST_CONTAINER" >/dev/null 2>&1 || true' EXIT
   export DOCKER_CONFIG="$docker_cfg"
   printf '%s' "${DOCKER_PASS:?}" | docker login --username "${DOCKER_USER:?}" --password-stdin >/dev/null
   docker push "$image_tagged"
@@ -174,3 +185,7 @@ jq -n --arg commit "$commit" --arg databaseCommit "$commit" --arg platformCommit
   --arg baselinesHash "$baselines_hash" --argjson baselines "$baselines_json" \
   '{commit:$commit,databaseCommit:$databaseCommit,pipelineCommit:$pipeline,platformCommit:$platformCommit,postgresImage:$image,postgresImageDigest:$postgresImageDigest,imageRepo:$imageRepo,imageTag:$imageTag,imageRef:$imageRef,imageDigest:$imageDigest,digest:$imageDigest,artifactHash:$artifactHash,ciBuild:$build,triggerRepo:$triggerRepo,triggerCommit:$triggerCommit,baselines:$baselines,baselinesHash:$baselinesHash}' \
   > "$release_dir/release.json"
+
+mkdir -p "$state_dir/ci"
+cp "$release_dir/release.json" "$state_dir/ci/last-ci.json"
+state_commit_and_push "ci(flex_core): build #${BUILD_NUMBER:-local} commit ${commit:0:12}" "ci/last-ci.json"

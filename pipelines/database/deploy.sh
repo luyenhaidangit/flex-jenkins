@@ -10,11 +10,15 @@ env_name="${DEPLOY_ENV:-dev}"
 [[ "$env_name" =~ ^(dev|uat|prod)$ ]] || { printf 'LỖI: DEPLOY_ENV không hợp lệ: %s\n' "$env_name" >&2; exit 2; }
 root="$PWD"
 evidence="$root/evidence"
-legacy_state="${JENKINS_HOME:?}/flex-database/flex_core"
-state="$legacy_state/$env_name"
-mkdir -p "$evidence" "$state"
-exec 9>"$state/deploy.lock"
+lock_dir="${JENKINS_HOME:?}/flex-database/flex_core/$env_name"
+mkdir -p "$evidence" "$lock_dir"
+exec 9>"$lock_dir/deploy.lock"
 flock -w 120 9
+source "$root/pipelines/database/state-git.sh"
+state_init
+state_rel="databases/flex_core/$env_name"
+state="$DB_STATE_DIR/$state_rel"
+mkdir -p "$state"
 commit="$(jq -er '.commit' release/release.json)"
 image_ref="$(jq -er '.imageRef' release/release.json)"
 image_digest="$(jq -er '.imageDigest' release/release.json)"
@@ -43,13 +47,16 @@ report() {
       result:$result,postgresImage:$version,targetIdentity:$fingerprint,historyBefore:$before,historyAfter:$after,time:$time}' \
     > "$evidence/${mode,,}.json"
   if [[ "$code" = 0 && "$result" = verified ]]; then
-    cp "$evidence/${mode,,}.json" "$state/last-success.tmp"
-    mv "$state/last-success.tmp" "$state/last-success.json"
+    cp "$evidence/${mode,,}.json" "$state/last-success.json"
     rm -f "$state/pending.json"
-    if [ "$env_name" = dev ]; then
-      rm -f "$legacy_state/pending.json"
+    if ! state_commit_and_push \
+      "cd(flex_core/$env_name): verified $mode ${commit:0:12} [${BUILD_TAG:-local}]" \
+      "$state_rel/last-success.json" "$state_rel/pending.json"; then
+      printf 'LỖI: DB đã cập nhật và xác minh thành công nhưng không đẩy được state lên Git. Chạy lại MODE=RECONCILE với cùng CI_BUILD=%s khi GitHub khôi phục.\n' "${RELEASE_BUILD:-}" >&2
+      code=1
     fi
   fi
+  state_cleanup
   exit "$code"
 }
 trap report EXIT
@@ -124,16 +131,10 @@ history_hash() {
 fingerprint="$(query "SELECT oid FROM pg_database WHERE datname = current_database()" | { printf '%s:%s/' "$host" "$port"; cat; })"
 before="$(history_hash)"
 pending_file="$state/pending.json"
-if [ ! -r "$pending_file" ] && [ "$env_name" = dev ] && [ -r "$legacy_state/pending.json" ]; then
-  pending_file="$legacy_state/pending.json"
-fi
 if [ -r "$pending_file" ]; then
   [[ "$(jq -er '.targetIdentity' "$pending_file")" = "$fingerprint" ]] || die "Đích hiện tại không khớp lần cập nhật đang chờ đối soát."
 fi
 last="$state/last-success.json"
-if [ ! -r "$last" ] && [ "$env_name" = dev ] && [ -r "$legacy_state/last-success.json" ]; then
-  last="$legacy_state/last-success.json"
-fi
 drift=false
 if [ -r "$last" ]; then
   [[ "$(jq -er '.targetIdentity' "$last")" = "$fingerprint" ]] || die "Định danh đích đã đổi."
@@ -167,8 +168,10 @@ fi
 if [ "$mode" = UPDATE ]; then
   [[ ! -e "$pending_file" && "$drift" = false ]] || die "Cần đối soát lần chạy trước."
   jq -n --arg env "$env_name" --arg commit "$commit" --arg before "$before" --arg build "${BUILD_TAG:-}" --arg identity "$fingerprint" \
-    '{environment:$env,commit:$commit,historyBefore:$before,build:$build,targetIdentity:$identity}' > "$state/pending.tmp"
-  mv "$state/pending.tmp" "$state/pending.json"
+    '{environment:$env,commit:$commit,historyBefore:$before,build:$build,targetIdentity:$identity}' > "$state/pending.json"
+  state_commit_and_push \
+    "cd(flex_core/$env_name): pending UPDATE ${commit:0:12} [${BUILD_TAG:-local}]" \
+    "$state_rel/pending.json"
   db update
 elif [ "$mode" = RESUME ]; then
   [[ -r "$pending_file" && "$(jq -er '.commit' "$pending_file")" = "$commit" ]] \
@@ -179,9 +182,9 @@ else
     [[ "$(jq -er '.commit' "$pending_file")" = "$commit" ]] || die "Chọn lại đúng gói của lần cập nhật đang chờ đối soát."
     if [[ "$(jq -er '.historyBefore' "$pending_file")" = "$before" ]]; then
       rm -f "$state/pending.json"
-      if [ "$env_name" = dev ]; then
-        rm -f "$legacy_state/pending.json"
-      fi
+      state_commit_and_push \
+        "cd(flex_core/$env_name): reconcile retry-ready ${commit:0:12} [${BUILD_TAG:-local}]" \
+        "$state_rel/pending.json"
       result=retry-ready
       after="$before"
       exit 0

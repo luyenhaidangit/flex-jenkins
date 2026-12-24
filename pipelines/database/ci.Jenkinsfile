@@ -2,6 +2,8 @@ pipeline {
     agent { label 'master' }
     environment {
         DB_IMAGE_REPO = "${env.FLEX_DB_IMAGE_REPO ?: 'luyenhaidangit/flex-database'}"
+        DB_STATE_REPO = "${env.FLEX_DB_STATE_REPO ?: 'git@github.com:luyenhaidangit/flex-database-state.git'}"
+        DB_STATE_BRANCH = "${env.FLEX_DB_STATE_BRANCH ?: 'main'}"
     }
     parameters {
         string(name: 'TRIGGER_REPO', defaultValue: '', description: 'Repo kích hoạt (flex-database, flex-k8s hoặc flex-jenkins)')
@@ -62,7 +64,10 @@ pipeline {
         }
         stage('Kiểm thử và đóng gói') {
             steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                withCredentials([
+                    usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS'),
+                    sshUserPrivateKey(credentialsId: 'db-state-git-ssh', keyFileVariable: 'DB_STATE_SSH_KEY')
+                ]) {
                     withEnv([
                         "TRIGGER_REPO=${params.TRIGGER_REPO}",
                         "TRIGGER_COMMIT=${params.TRIGGER_COMMIT}"
@@ -71,12 +76,6 @@ pipeline {
                     }
                 }
                 archiveArtifacts artifacts: 'release/*', allowEmptyArchive: true, fingerprint: true
-                sh '''set -eu
-                if test -f release/release.json; then
-                    mkdir -p "$JENKINS_HOME/flex-database"
-                    cp release/release.json "$JENKINS_HOME/flex-database/last-ci.tmp"
-                    mv "$JENKINS_HOME/flex-database/last-ci.tmp" "$JENKINS_HOME/flex-database/last-ci.json"
-                fi'''
             }
         }
     }
