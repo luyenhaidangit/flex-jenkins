@@ -35,6 +35,7 @@ folder('database') {
             Áp dụng hoặc đối soát gói migration flex_core từ một build CI đã kiểm thử.
 
             CÁCH CHẠY
+            - Chọn ENVIRONMENT (dev, uat, prod; mặc định dev) làm môi trường database đích.
             - Nhập CI_BUILD là số build của database/flex-database-ci.
             - Chọn MODE: PREVIEW (mặc định, chỉ xem trước), UPDATE (áp dụng), RECONCILE (đối soát lần chạy cũ) hoặc RESUME (chạy tiếp gói bị gián đoạn).
 
@@ -53,6 +54,7 @@ folder('database') {
             }
         } else if (action == 'deploy') {
             parameters {
+                choiceParam('ENVIRONMENT', ['dev', 'uat', 'prod'], 'Môi trường database đích')
                 stringParam('CI_BUILD', '', 'Số build của database/flex-database-ci')
                 choiceParam('MODE', ['PREVIEW', 'UPDATE', 'RECONCILE', 'RESUME'], 'Hành động triển khai')
             }

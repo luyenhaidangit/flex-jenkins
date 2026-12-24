@@ -6,9 +6,12 @@ export LC_ALL=C.UTF-8
 
 mode="${DEPLOY_MODE:?}"
 case "$mode" in PREVIEW|UPDATE|RECONCILE|RESUME) ;; *) exit 2 ;; esac
+env_name="${DEPLOY_ENV:-dev}"
+[[ "$env_name" =~ ^(dev|uat|prod)$ ]] || { printf 'LỖI: DEPLOY_ENV không hợp lệ: %s\n' "$env_name" >&2; exit 2; }
 root="$PWD"
 evidence="$root/evidence"
-state="${JENKINS_HOME:?}/flex-database/flex_core"
+legacy_state="${JENKINS_HOME:?}/flex-database/flex_core"
+state="$legacy_state/$env_name"
 mkdir -p "$evidence" "$state"
 exec 9>"$state/deploy.lock"
 flock -w 120 9
@@ -32,17 +35,20 @@ report() {
   if [[ "$code" != 0 && -n "$before" ]] && declare -F history_hash >/dev/null; then
     after="$(history_hash 2>/dev/null || true)"
   fi
-  jq -n --arg mode "$mode" --arg commit "$commit" \
+  jq -n --arg env "$env_name" --arg mode "$mode" --arg commit "$commit" \
     --arg digest "$digest" --arg imageRef "$image_ref" --arg ci "${RELEASE_BUILD:-}" --arg build "${BUILD_TAG:-}" \
     --arg result "$result" --arg version "$image" --arg fingerprint "$fingerprint" \
     --arg before "$before" --arg after "$after" --arg time "$(date -u +%FT%TZ)" \
-    '{database:"flex_core",mode:$mode,commit:$commit,digest:$digest,imageDigest:$digest,imageRef:$imageRef,ciBuild:$ci,build:$build,
+    '{database:"flex_core",environment:$env,mode:$mode,commit:$commit,digest:$digest,imageDigest:$digest,imageRef:$imageRef,ciBuild:$ci,build:$build,
       result:$result,postgresImage:$version,targetIdentity:$fingerprint,historyBefore:$before,historyAfter:$after,time:$time}' \
     > "$evidence/${mode,,}.json"
   if [[ "$code" = 0 && "$result" = verified ]]; then
     cp "$evidence/${mode,,}.json" "$state/last-success.tmp"
     mv "$state/last-success.tmp" "$state/last-success.json"
     rm -f "$state/pending.json"
+    if [ "$env_name" = dev ]; then
+      rm -f "$legacy_state/pending.json"
+    fi
   fi
   exit "$code"
 }
@@ -117,10 +123,17 @@ history_hash() {
   || die "Tên database, role hoặc phiên bản PostgreSQL không khớp gói CI."
 fingerprint="$(query "SELECT oid FROM pg_database WHERE datname = current_database()" | { printf '%s:%s/' "$host" "$port"; cat; })"
 before="$(history_hash)"
-if [ -r "$state/pending.json" ]; then
-  [[ "$(jq -er '.targetIdentity' "$state/pending.json")" = "$fingerprint" ]] || die "Đích hiện tại không khớp lần cập nhật đang chờ đối soát."
+pending_file="$state/pending.json"
+if [ ! -r "$pending_file" ] && [ "$env_name" = dev ] && [ -r "$legacy_state/pending.json" ]; then
+  pending_file="$legacy_state/pending.json"
+fi
+if [ -r "$pending_file" ]; then
+  [[ "$(jq -er '.targetIdentity' "$pending_file")" = "$fingerprint" ]] || die "Đích hiện tại không khớp lần cập nhật đang chờ đối soát."
 fi
 last="$state/last-success.json"
+if [ ! -r "$last" ] && [ "$env_name" = dev ] && [ -r "$legacy_state/last-success.json" ]; then
+  last="$legacy_state/last-success.json"
+fi
 drift=false
 if [ -r "$last" ]; then
   [[ "$(jq -er '.targetIdentity' "$last")" = "$fingerprint" ]] || die "Định danh đích đã đổi."
@@ -145,27 +158,30 @@ if [ "$mode" = PREVIEW ]; then
   result=previewed
   after="$before"
   printf 'flex_core · %s · %s\n' "$commit" "$digest"
-  if [[ "$drift" = true || -f "$state/pending.json" ]]; then echo 'Cần đối soát trước lần cập nhật.'; fi
+  if [[ "$drift" = true || -f "$pending_file" ]]; then echo 'Cần đối soát trước lần cập nhật.'; fi
   exit 0
 fi
 
 [[ "$(jq -er '.historyBefore' "$evidence/preview.json")" = "$before" ]] \
   || die "Lịch sử đã đổi sau preview. Chạy lại để xem thay đổi mới."
 if [ "$mode" = UPDATE ]; then
-  [[ ! -e "$state/pending.json" && "$drift" = false ]] || die "Cần đối soát lần chạy trước."
-  jq -n --arg commit "$commit" --arg before "$before" --arg build "${BUILD_TAG:-}" --arg identity "$fingerprint" \
-    '{commit:$commit,historyBefore:$before,build:$build,targetIdentity:$identity}' > "$state/pending.tmp"
+  [[ ! -e "$pending_file" && "$drift" = false ]] || die "Cần đối soát lần chạy trước."
+  jq -n --arg env "$env_name" --arg commit "$commit" --arg before "$before" --arg build "${BUILD_TAG:-}" --arg identity "$fingerprint" \
+    '{environment:$env,commit:$commit,historyBefore:$before,build:$build,targetIdentity:$identity}' > "$state/pending.tmp"
   mv "$state/pending.tmp" "$state/pending.json"
   db update
 elif [ "$mode" = RESUME ]; then
-  [[ -r "$state/pending.json" && "$(jq -er '.commit' "$state/pending.json")" = "$commit" ]] \
+  [[ -r "$pending_file" && "$(jq -er '.commit' "$pending_file")" = "$commit" ]] \
     || die "RESUME cần đúng gói đang chờ đối soát."
   db update
 else
-  if [ -r "$state/pending.json" ]; then
-    [[ "$(jq -er '.commit' "$state/pending.json")" = "$commit" ]] || die "Chọn lại đúng gói của lần cập nhật đang chờ đối soát."
-    if [[ "$(jq -er '.historyBefore' "$state/pending.json")" = "$before" ]]; then
+  if [ -r "$pending_file" ]; then
+    [[ "$(jq -er '.commit' "$pending_file")" = "$commit" ]] || die "Chọn lại đúng gói của lần cập nhật đang chờ đối soát."
+    if [[ "$(jq -er '.historyBefore' "$pending_file")" = "$before" ]]; then
       rm -f "$state/pending.json"
+      if [ "$env_name" = dev ]; then
+        rm -f "$legacy_state/pending.json"
+      fi
       result=retry-ready
       after="$before"
       exit 0

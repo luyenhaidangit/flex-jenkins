@@ -7,6 +7,7 @@ pipeline {
         timeout(time: 30, unit: 'MINUTES')
     }
     parameters {
+        choice(name: 'ENVIRONMENT', choices: ['dev', 'uat', 'prod'], description: 'Môi trường database đích')
         string(name: 'CI_BUILD', defaultValue: '', description: 'Số build của database/flex-database-ci')
         choice(name: 'MODE', choices: ['PREVIEW', 'UPDATE', 'RECONCILE', 'RESUME'], description: 'Chọn hành động cần thực hiện')
     }
@@ -34,7 +35,7 @@ pipeline {
         stage('Phê duyệt') {
             when { expression { params.MODE in ['RECONCILE', 'RESUME'] } }
             steps {
-                input message: "Xác nhận ${params.MODE} trên flex_core với gói CI ${params.CI_BUILD}. Kiểm tra log xem trước và định danh artifact trước khi tiếp tục."
+                input message: "Xác nhận ${params.MODE} trên flex_core (${params.ENVIRONMENT}) với gói CI ${params.CI_BUILD}. Kiểm tra log xem trước và định danh artifact trước khi tiếp tục."
             }
         }
         stage('Áp dụng và xác minh') {
@@ -49,7 +50,7 @@ pipeline {
             sh 'mkdir -p evidence'
             writeJSON file: 'evidence/jenkins-build.json', json: [
                 result: currentBuild.currentResult, build: env.BUILD_TAG, ciBuild: params.CI_BUILD,
-                database: 'flex_core', mode: params.MODE
+                database: 'flex_core', environment: params.ENVIRONMENT, mode: params.MODE
             ]
             archiveArtifacts artifacts: 'evidence/*', fingerprint: true
         }
@@ -57,7 +58,7 @@ pipeline {
 }
 
 def runDatabase(String action) {
-    withEnv(["DEPLOY_MODE=${action}", "RELEASE_BUILD=${params.CI_BUILD}"]) {
+    withEnv(["DEPLOY_ENV=${params.ENVIRONMENT}", "DEPLOY_MODE=${action}", "RELEASE_BUILD=${params.CI_BUILD}"]) {
         sh 'bash pipelines/database/deploy.sh'
     }
 }
