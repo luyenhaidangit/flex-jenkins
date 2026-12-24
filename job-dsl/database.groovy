@@ -1,4 +1,5 @@
 folder('database') {
+    displayName('Database')
     description('Kiểm tra, phát hành và nâng cấp database Flex.')
 }
 
