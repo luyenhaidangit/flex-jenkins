@@ -4,6 +4,7 @@
 
 `flex-jenkins` là repo quản lý cấu hình Jenkins, Job DSL và Jenkinsfile dùng chung cho hệ thống Flex, được tách dần từ `flex-environment`.
 - Seed Job trên Jenkins (`flex-environment/mounts/jenkins/var/jenkins_home/seeds/seed.groovy`) tải Job DSL (`job-dsl/*.groovy`) và Jenkinsfile (`pipelines/**`) từ `flex-jenkins` (nhánh `main`).
+- GitHub Actions `.github/workflows/jenkins-seed.yml` tự động kích hoạt `seed` trên Jenkins khi push vào `main` có thay đổi ở `job-dsl/**/*.groovy` hoặc `.github/workflows/jenkins-seed.yml` — không nhắc người dùng chạy tay Seed Job sau khi push các file này (chỉ nhắc kiểm tra kết quả workflow nếu cần).
 - Chia folder Job DSL dùng chung: `common` (`job-dsl/common.groovy`: `install-tools`, `openbao-sync`, `k8s-secret-sync`, `workstation-sync`) và `infra` (`job-dsl/infra.groovy`: `compose-deploy`, `chuyennguoidilam-deploy`, `nginx-deploy`, `jenkins-host-access`, `host-bootstrap`).
 - Trong giai đoạn chuyển tiếp, phần gắn với Docker Compose (`mounts/jenkins/`) và script thao tác host (`jenkins/host-*.sh`, `jenkins/nginx-deploy-host.sh`, `setup/init-host-ops.sh`) vẫn thuộc `flex-environment`.
 
