@@ -4,31 +4,30 @@
 
 _DB_STATE_TEMP_KNOWN_HOSTS=""
 
-_state_prepare_ssh() {
-  local repo="${DB_STATE_REPO:?Thiếu biến DB_STATE_REPO}"
-  if [[ "$repo" != git@* && "$repo" != ssh://* ]]; then
-    unset _DB_STATE_GIT_SSH_CMD
-    return 0
-  fi
-
-  local key="${DB_STATE_SSH_KEY:-}"
-  [ -r "$key" ] || { echo "LỖI: Thiếu khóa SSH DB_STATE_SSH_KEY cho repo state: $repo" >&2; return 1; }
-
-  local known_hosts="${DB_STATE_KNOWN_HOSTS:-}"
+# In lệnh SSH dùng một khóa cụ thể, chỉ tin host key GitHub đã ghim.
+_git_ssh_command() {
+  local key="$1" known_hosts="${DB_STATE_KNOWN_HOSTS:-}"
   if [ -z "$known_hosts" ]; then
-    _DB_STATE_TEMP_KNOWN_HOSTS="$(mktemp)"
-    chmod 600 "$_DB_STATE_TEMP_KNOWN_HOSTS"
+    known_hosts="$_DB_STATE_TEMP_KNOWN_HOSTS"
     # Khóa công khai ed25519 chính thức của GitHub (đồng bộ với jenkins.yaml).
-    cat > "$_DB_STATE_TEMP_KNOWN_HOSTS" <<'EOF'
+    cat > "$known_hosts" <<'EOF'
 github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
 [ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
 EOF
-    known_hosts="$_DB_STATE_TEMP_KNOWN_HOSTS"
   fi
-
-  printf -v _DB_STATE_GIT_SSH_CMD \
-    'ssh -i %q -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=%q' \
+  printf 'ssh -i %q -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=%q' \
     "$key" "$known_hosts"
+}
+
+_is_ssh_repo() { [[ "$1" == git@* || "$1" == ssh://* ]]; }
+
+_state_prepare_ssh() {
+  local repo="${DB_STATE_REPO:?Thiếu biến DB_STATE_REPO}"
+  _DB_STATE_TEMP_KNOWN_HOSTS="$(mktemp)" || return 1
+  unset _DB_STATE_GIT_SSH_CMD
+  _is_ssh_repo "$repo" || return 0
+  [ -r "${DB_STATE_SSH_KEY:-}" ] || { echo "LỖI: Thiếu khóa SSH DB_STATE_SSH_KEY cho repo state: $repo" >&2; return 1; }
+  _DB_STATE_GIT_SSH_CMD="$(_git_ssh_command "$DB_STATE_SSH_KEY")"
 }
 
 state_git() {
@@ -47,9 +46,10 @@ state_init() {
   export DB_STATE_BRANCH="$branch"
   export DB_STATE_DIR="${DB_STATE_DIR:-${WORKSPACE:-$PWD}/.db-state}"
 
-  _state_prepare_ssh
+  # Trả lỗi tường minh: set -e không có tác dụng khi hàm được gọi trong if hoặc ||.
+  _state_prepare_ssh || return 1
   rm -rf -- "$DB_STATE_DIR"
-  state_git clone --branch "$branch" --single-branch "$repo" "$DB_STATE_DIR" >/dev/null
+  state_git clone --branch "$branch" --single-branch "$repo" "$DB_STATE_DIR" >/dev/null || return 1
   state_git -C "$DB_STATE_DIR" config user.name "${DB_STATE_GIT_USER_NAME:-flex-jenkins-bot}"
   state_git -C "$DB_STATE_DIR" config user.email "${DB_STATE_GIT_USER_EMAIL:-jenkins@flex.local}"
 }
@@ -62,7 +62,7 @@ state_commit_and_push() {
   local p
   for p in "$@"; do
     if [ -e "$DB_STATE_DIR/$p" ] || state_git -C "$DB_STATE_DIR" ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
-      state_git -C "$DB_STATE_DIR" add -A -- "$p"
+      state_git -C "$DB_STATE_DIR" add -A -- "$p" || { echo "LỖI: Không thêm được $p vào commit trạng thái." >&2; return 1; }
     fi
   done
 
@@ -70,7 +70,8 @@ state_commit_and_push() {
     return 0
   fi
 
-  state_git -C "$DB_STATE_DIR" commit -m "$message" >/dev/null
+  # Phải trả lỗi tường minh, nếu không push sẽ báo thành công dù chưa có commit mới.
+  state_git -C "$DB_STATE_DIR" commit -m "$message" >/dev/null || { echo "LỖI: Không tạo được commit trạng thái." >&2; return 1; }
 
   local retries="${DB_STATE_PUSH_RETRIES:-3}"
   local attempt=1
@@ -91,6 +92,29 @@ state_commit_and_push() {
 
   echo "LỖI: Không thể push Private Git State lên $DB_STATE_REPO ($DB_STATE_BRANCH) sau $retries lần thử." >&2
   return 1
+}
+
+# Đánh dấu commit đã triển khai trên flex-database bằng tag bất biến để kiểm tra PR không cần đọc repo state.
+push_release_tag() {
+  local tag="${1:?}" commit="${2:?}" repo="${DB_SOURCE_REPO:?Thiếu biến DB_SOURCE_REPO}" dir ssh_cmd="" existing rc=0
+  if _is_ssh_repo "$repo"; then
+    [ -r "${DB_SOURCE_SSH_KEY:-}" ] || { echo "LỖI: Thiếu khóa SSH DB_SOURCE_SSH_KEY cho $repo" >&2; return 1; }
+    ssh_cmd="$(_git_ssh_command "$DB_SOURCE_SSH_KEY")"
+  fi
+  source_git() { GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${ssh_cmd:-ssh}" git "$@"; }
+
+  existing="$(source_git ls-remote "$repo" "refs/tags/$tag" | cut -f1)" || return 1
+  if [ -n "$existing" ]; then
+    [ "$existing" = "$commit" ] && return 0
+    echo "LỖI: Tag $tag đã tồn tại và trỏ tới commit khác." >&2
+    return 1
+  fi
+  dir="$(mktemp -d)" || return 1
+  { git init -q --bare "$dir" &&
+    source_git -C "$dir" fetch -q --depth=1 "$repo" "$commit" &&
+    source_git -C "$dir" push -q "$repo" "$commit:refs/tags/$tag"; } || rc=1
+  rm -rf -- "$dir"
+  return "$rc"
 }
 
 state_cleanup() {

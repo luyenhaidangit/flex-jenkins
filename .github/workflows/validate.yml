@@ -18,7 +18,9 @@ jobs:
         run: |
           set -euo pipefail
           bash -n \
+            pipelines/database/backup.sh \
             pipelines/database/ci.sh \
+            pipelines/database/db-container.sh \
             pipelines/database/deploy.sh \
             pipelines/database/prepare-release.sh \
             pipelines/database/state-git.sh \
@@ -34,6 +36,9 @@ jobs:
 
       - name: Run database state-git tests
         run: bash tests/database-state-git.test.sh
+
+      - name: Run database deploy tests
+        run: bash tests/database-deploy.test.sh
 
       - name: Validate workflow YAML
         run: |

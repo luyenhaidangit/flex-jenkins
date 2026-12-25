@@ -8,6 +8,7 @@ pipeline {
     parameters {
         string(name: 'TRIGGER_REPO', defaultValue: '', description: 'Repo kích hoạt (flex-database, flex-k8s hoặc flex-jenkins)')
         string(name: 'TRIGGER_COMMIT', defaultValue: '', description: 'SHA commit (40 ký tự hex) kích hoạt CI')
+        string(name: 'DB_BASELINE_REFS', defaultValue: '', description: 'Mốc bổ sung (SHA, cách nhau bằng dấu phẩy); chỉ cần khi chưa có mốc phát hành')
     }
     options {
         skipDefaultCheckout()
@@ -70,7 +71,8 @@ pipeline {
                 ]) {
                     withEnv([
                         "TRIGGER_REPO=${params.TRIGGER_REPO}",
-                        "TRIGGER_COMMIT=${params.TRIGGER_COMMIT}"
+                        "TRIGGER_COMMIT=${params.TRIGGER_COMMIT}",
+                        "DB_BASELINE_REFS=${params.DB_BASELINE_REFS}"
                     ]) {
                         sh 'bash pipelines/database/ci.sh'
                     }

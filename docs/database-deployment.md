@@ -1,8 +1,10 @@
 # Nâng cấp flex_core bằng Jenkins
 
-Workflow `.github/workflows/database-ci.yml` trong từng repo `flex-database`, `flex-k8s` và `flex-jenkins` yêu cầu Jenkins chạy `database/flex-database-ci` qua endpoint `/buildWithParameters` khi có push vào `main` (có `paths:` filter), truyền kèm `TRIGGER_REPO` và `TRIGGER_COMMIT`. Repo kích hoạt được checkout đúng SHA đã gửi; hai repo còn lại lấy `main`. Vẫn có thể chạy build thủ công (để trống cả hai tham số = lấy `HEAD` của `main`). CI kiểm thử PostgreSQL theo image trong manifest `flex-k8s` và ghi `release/release.json` gồm `databaseCommit` (cùng `commit`), `pipelineCommit`, `platformCommit`, `postgresImageDigest`, `triggerRepo`, `triggerCommit` và digest image migration bất biến. `database/flex-database-deploy` lấy gói từ số build CI đã chỉ định, đối chiếu digest và kiểm tra từng byte so với commit trên nhánh được bảo vệ trước khi chạy. Cấu hình giữ các build CI được chọn để promote cho đến khi mọi môi trường đã dùng xong bundle.
+Workflow `.github/workflows/database-ci.yml` trong từng repo `flex-database`, `flex-k8s` và `flex-jenkins` yêu cầu Jenkins chạy `database/flex-database-ci` qua endpoint `/buildWithParameters` khi có push vào `main` (có `paths:` filter), truyền kèm `TRIGGER_REPO` và `TRIGGER_COMMIT`. Repo kích hoạt được checkout đúng SHA đã gửi; hai repo còn lại lấy `main`. Vẫn có thể chạy build thủ công (để trống cả hai tham số = lấy `HEAD` của `main`). CI kiểm thử PostgreSQL theo image trong manifest `flex-k8s` và ghi `release/release.json` gồm `databaseCommit` (cùng `commit`), `pipelineCommit`, `platformCommit`, `postgresImageDigest`, `triggerRepo`, `triggerCommit` và digest image migration bất biến. CI cũng ghi `release/schema.sql` là schema chuẩn của gói. `database/flex-database-deploy` lấy gói từ số build CI đã chỉ định, đối chiếu digest và mã băm schema trước khi chạy. Cấu hình giữ các build CI được chọn để promote cho đến khi mọi môi trường đã dùng xong bundle.
 
-Sau khi Seed Job đồng bộ, xác nhận job đồng bộ webhook cũ đã bị vô hiệu hóa. Build đầu tiên nạp Jenkinsfile mới và bỏ trigger cũ. Xem kết quả CI trên Jenkins.
+Pull request của `flex-database` được kiểm tra bằng GitHub Actions trong chính repo đó (`database-pr.yml`), không dùng Jenkins hay secret.
+
+Lần chạy đầu sau khi thêm tham số mới dùng Jenkinsfile để nạp tham số; nếu job CI hoặc Deploy chưa hiện `DB_BASELINE_REFS`, `BACKUP` thì chạy Seed Job trước.
 
 ## Cấu hình GitHub Actions Secrets
 
@@ -80,18 +82,67 @@ gh secret list --repo luyenhaidangit/flex-jenkins
 
 1. Cấp phát riêng `flex_core` theo hướng dẫn trong `flex-k8s`. Kiểm tra kết nối bằng role `flex_core_migrator`.
 2. Dùng image Jenkins đã đóng gói Liquibase, JDBC, Node.js và psql. Seed job đọc Job DSL và Jenkinsfile từ `main` của `flex-jenkins`.
-3. Đặt `FLEX_DB_HOST`, `FLEX_DB_PORT` và `FLEX_DB_STATE_REPO` (mặc định `git@github.com:luyenhaidangit/flex-database-state.git`) trong cấu hình Compose của Jenkins. Tạo Private repo state trên GitHub kèm Deploy Key riêng (`Allow write access`), nạp private key vào OpenBao (`flex/jenkins` → `db_state_ssh_private_key`) để JCasC tạo credential `db-state-git-ssh`. Với Jenkins và PostgreSQL trên cùng VPS có thể dùng `host.docker.internal` và NodePort riêng giới hạn bằng firewall; các đích khác dùng TLS xác thực hostname và cần đặt chứng chỉ CA PostgreSQL tại `$JENKINS_HOME/.postgresql/root.crt`. Job dùng khóa `flex_core_db_password` qua reader OpenBao hiện có.
-4. Chạy job CI, rồi chạy Deploy với `PREVIEW`. Xem artifact xem trước và xác nhận đích. Chạy `UPDATE` thủ công khi sẵn sàng (CI không tự động gọi CD).
-5. Job `database/flex-database-pr` nhận số PR và cần agent Linux riêng có label `database-pr`, Node.js, Liquibase/JDBC, bộ PostgreSQL cùng phiên bản ở `POSTGRES_BIN` và một user không phải root. Cô lập agent khỏi Docker socket, OpenBao, controller và mạng database dùng chung. Có thể gọi job này từ tích hợp sự kiện PR của tổ chức.
+3. Khai báo đích của từng môi trường trong Compose của Jenkins (`flex-environment`), mỗi môi trường một database riêng:
 
-## Bằng chứng, Private Git State và xử lý lần chạy lỗi
+   | Môi trường | Biến | Khóa trong secret `postgres` của OpenBao |
+   | --- | --- | --- |
+   | `dev` | `FLEX_DB_DEV_HOST`, `FLEX_DB_DEV_PORT` | `flex_core_db_password` |
+   | `uat` | `FLEX_DB_UAT_HOST`, `FLEX_DB_UAT_PORT` | `flex_core_uat_db_password` |
+   | `prod` | `FLEX_DB_PROD_HOST`, `FLEX_DB_PROD_PORT` | `flex_core_prod_db_password` |
 
-- Artifact của Deploy chứa báo cáo JSON, SQL xem trước và định danh changeset trước/sau. Artifact preview xuất hiện trước bước phê duyệt.
-- Trạng thái bền vững được lưu tại Private Git State (`FLEX_DB_STATE_REPO`, mặc định `git@github.com:luyenhaidangit/flex-database-state.git`, nhánh `FLEX_DB_STATE_BRANCH=main`) thay vì đĩa cục bộ `$JENKINS_HOME` (chỉ giữ `deploy.lock` cục bộ cho `flock`):
-  - `ci/last-ci.json`: cache artifactHash và commit của lần CI gần nhất.
-  - `databases/flex_core/<env>/last-success.json` (`dev`, `uat`, `prod`): mốc thành công riêng theo từng môi trường, chứa môi trường, đích, commit, digest, build CI, build deploy và dấu vân tay lịch sử (`historyAfter`).
-  - `databases/flex_core/<env>/pending.json`: cờ đánh dấu lần thay đổi đang chạy hoặc cần đối soát; được **commit + push trước** khi chạy `liquibase update` (fail-fast nếu push lỗi).
-- CI (`database/flex-database-ci`) thu thập toàn bộ baseline từ `databases/flex_core/*/last-success.json` trong Private Git State (kèm danh sách ref bổ sung qua `DB_BASELINE_REFS`), loại trùng SHA, rồi chạy kiểm tra cấu trúc (`--baseline-ref`) và kiểm thử nâng cấp PostgreSQL cho **từng** baseline. Nếu chưa có baseline nào, CI vẫn kiểm thử nâng cấp mặc định thay vì phụ thuộc cứng vào CD.
-- Nếu `liquibase update` + `verification.sql` đã thành công trên DB nhưng bước `git push` cập nhật `last-success.json` thất bại do sự cố mạng/GitHub, job sẽ báo lỗi rõ ràng và giữ `pending.json` trên remote. Khi GitHub khôi phục, chạy lại `MODE=RECONCILE` với cùng `CI_BUILD` để xác minh và ghi nhận `last-success.json`.
-- Sau lỗi migration thông thường, chọn đúng môi trường, đúng build CI và xem preview. Nếu xác minh được chưa có changeset nào chạy, dùng `RECONCILE` để xóa `pending.json` và mở lại luồng cập nhật. Nếu schema đã áp dụng đầy đủ, `RECONCILE` xác minh và ghi mốc. Nếu đã áp dụng một phần, điều tra tác dụng của changeset lỗi trước khi phê duyệt `RESUME` đúng build.
-- Môi trường có schema cũ mà thiếu lịch sử Liquibase cần đối soát và xác định baseline riêng.
+   Môi trường thiếu biến hoặc trùng đích với môi trường khác bị từ chối trước khi kết nối. `host.docker.internal` dùng cho PostgreSQL cùng VPS; đích khác bắt buộc TLS xác thực hostname và cần CA tại `$JENKINS_HOME/.postgresql/root.crt`.
+4. Tạo repo state riêng tư (`FLEX_DB_STATE_REPO`, mặc định `git@github.com:luyenhaidangit/flex-database-state.git`) kèm Deploy Key có quyền ghi; nạp private key vào OpenBao (`flex/jenkins` → `db_state_ssh_private_key`) để JCasC tạo credential `db-state-git-ssh`.
+5. Credential `github-ssh` phải ghi được `flex-database` để đẩy tag phát hành.
+
+## Triển khai
+
+1. Chạy `database/flex-database-ci` (hoặc lấy build tự động gần nhất). Khi không có gì đổi, log in sẵn `CI_BUILD` cần dùng.
+2. Chạy Deploy với `PREVIEW`; đọc môi trường, đích, phiên bản và danh sách changeset trong log.
+3. Chạy `UPDATE`. CI không tự gọi bước này.
+
+| | `dev` | `uat` | `prod` |
+| --- | --- | --- | --- |
+| Gói phải xác minh trước ở | — | `dev` | `uat` |
+| Phê duyệt `UPDATE` | Không | Có | Có |
+| Sao lưu và khôi phục thử | Khi bật `BACKUP` | Luôn | Luôn |
+
+`RECONCILE` và `RESUME` luôn cần phê duyệt. Bước phê duyệt hết hạn sau 15 phút. Jenkins hiện cho mọi tài khoản đăng nhập toàn quyền, gồm tài khoản dùng cho GitHub Actions; phải phân quyền trước khi có `prod`.
+
+Sau khi áp dụng, job đối chiếu lịch sử changeset, chạy `verification.sql` ở chế độ chỉ đọc và so schema thật với schema chuẩn của gói. Có điểm lệch thì không ghi mốc.
+
+Liquibase và container tạm của CI, triển khai, sao lưu chỉ dùng CPU cuối cùng của máy với ưu tiên thấp (`pipelines/database/db-container.sh`), để không làm dịch vụ khác quá hạn health check. Bước `docker build` không áp được giới hạn này.
+
+## Trạng thái và bằng chứng
+
+- Artifact `evidence/`: báo cáo JSON (người yêu cầu, người phê duyệt, bản sao lưu, lý do chấp nhận thao tác mất dữ liệu, kết quả), SQL xem trước, changeset trước/sau, `schema.diff`.
+- Repo state, thư mục `databases/flex_core/<env>/`:
+  - `last-success.json`: mốc hiện tại.
+  - `pending.json`: đang áp dụng hoặc chờ đối soát; được đẩy lên Git trước khi chạy `liquibase update`. Bản sao lưu và lý do chấp nhận mất dữ liệu trong file này được giữ lại ở mốc sau `RECONCILE` hoặc `RESUME`; `backup` luôn là bản trước thay đổi đầu tiên.
+  - `verified/<digest>.json`: gói đã xác minh ở môi trường này, dùng để xét gói được lên môi trường kế tiếp.
+- `ci/last-ci.json`: gói CI gần nhất, để tái sử dụng image khi nội dung không đổi.
+- Tag `deployed/flex_core/<env>/<commit12>` trên `flex-database`: bất biến. CI và PR dùng tag để chặn sửa migration đã triển khai. CI dừng nếu có tag của một môi trường mà repo state thiếu mốc.
+
+## Xử lý lần chạy lỗi
+
+Mỗi lỗi in kèm `Bước tiếp theo:`. Dùng lại đúng `CI_BUILD` của lần lỗi, trừ khi dùng gói sửa: `RESUME` chỉ nhận gói khác khi lần trước đã chạy đủ changeset và gói đó có số build mới hơn.
+
+| Tình huống | Cách xử lý |
+| --- | --- |
+| Chưa có changeset nào chạy | `RECONCILE` xóa `pending.json`, sau đó `UPDATE` lại |
+| Đã chạy đủ, lỗi ở bước ghi Git hoặc đẩy tag | Khắc phục GitHub, chạy `RECONCILE`; migration không chạy lại |
+| Chạy dở | Xem changeset lỗi, sửa nguyên nhân rồi `RESUME` |
+| Database có lịch sử nhưng thiếu mốc | `PREVIEW`, đối chiếu changeset, rồi `RECONCILE` |
+| Đã chạy đủ nhưng schema lệch schema chuẩn hoặc `verification.sql` không đạt | Xem `evidence/schema.diff`. Thêm changeset sửa, chạy CI rồi `RESUME` với số build mới (log ghi `UPDATE` nếu không còn gì chờ đối soát). Nếu lệch do sửa tay thì hoàn tác rồi `RECONCILE` với `CI_BUILD` cũ |
+| Chưa có mốc nào nên CI dừng | Chạy CI với `DB_BASELINE_REFS` là commit đã triển khai gần nhất |
+| Có schema nhưng không có lịch sử Liquibase | Xác định baseline riêng, không chạy `UPDATE` |
+
+## Khôi phục từ bản sao lưu
+
+Bản sao lưu nằm tại `$JENKINS_HOME/flex-database/backups/<env>/`, giữ 5 bản mới nhất, chỉ tài khoản chạy Jenkins đọc được và không đưa vào artifact. Chúng tách khỏi PVC PostgreSQL nhưng cùng ổ đĩa máy chủ, nên chưa bảo vệ được khi hỏng cả máy.
+
+Ưu tiên changeset sửa lỗi; chỉ khôi phục khi mất hoặc hỏng dữ liệu:
+
+1. Dừng service đang ghi vào database và chọn file theo `backup.file` trong `last-success.json` hoặc `pending.json`.
+2. Kiểm tra `sha256sum --check <file>.sha256`.
+3. Khôi phục vào một database mới bằng `pg_restore` cùng phiên bản với server, dùng `--no-owner --no-privileges --exit-on-error` dưới role `flex_core_migrator`.
+4. Kiểm tra dữ liệu, rồi mới đổi tên database để thay thế. OID thay đổi nên mốc cũ sẽ bị từ chối; sửa mốc trong repo state theo hướng dẫn của lỗi.

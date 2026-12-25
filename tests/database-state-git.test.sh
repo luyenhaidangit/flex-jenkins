@@ -107,4 +107,19 @@ if (
 fi
 grep -Fq 'DB_STATE_SSH_KEY' "$temp/err.log"
 
+# 5. Commit thất bại phải trả lỗi, kể cả khi set -e bị vô hiệu vì hàm nằm trong if
+(
+  source "$helper"
+  export DB_STATE_REPO="$bare" DB_STATE_BRANCH="main" DB_STATE_DIR="$temp/work-commit-fail" DB_STATE_PUSH_RETRIES=1
+  state_init
+  printf '#!/bin/sh\nexit 1\n' > "$DB_STATE_DIR/.git/hooks/pre-commit"
+  chmod +x "$DB_STATE_DIR/.git/hooks/pre-commit"
+  printf '{}\n' > "$DB_STATE_DIR/pending.json"
+  if state_commit_and_push "cd: pending" "pending.json" 2>/dev/null; then
+    echo "LỖI: Commit thất bại nhưng state_commit_and_push vẫn báo thành công." >&2
+    exit 1
+  fi
+  state_cleanup
+)
+
 echo "OK: database-state-git.test.sh passed"

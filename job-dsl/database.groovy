@@ -25,7 +25,7 @@ folder('database') {
             - Tự động kích hoạt qua GitHub Actions workflow (notify-jenkins) khi push vào main kèm TRIGGER_REPO và TRIGGER_COMMIT, hoặc chạy thủ công (để trống = lấy HEAD main).
 
             KẾT QUẢ
-            - Lưu release/release.json (gồm databaseCommit, pipelineCommit, platformCommit, postgresImageDigest) và đẩy Docker image khi nội dung artifact thay đổi.
+            - Lưu release/release.json (gồm phiên bản, databaseCommit, pipelineCommit, platformCommit, postgresImageDigest) và release/schema.sql, đẩy Docker image khi nội dung artifact thay đổi.
             - Không tự động triển khai; chạy database/flex-database-deploy thủ công sau khi xem trước (PREVIEW).
 
             YÊU CẦU
@@ -42,23 +42,30 @@ folder('database') {
 
             KẾT QUẢ
             - Luôn chạy bước xem trước và lưu artifact evidence/* trước khi thực thi thay đổi.
-            - MODE RECONCILE và RESUME dừng chờ phê duyệt thủ công trước khi áp dụng.
+            - RECONCILE, RESUME và mọi lần UPDATE trên uat, prod dừng chờ phê duyệt (tối đa 15 phút).
+            - uat, prod luôn sao lưu và khôi phục thử trước khi áp dụng; dev bật bằng BACKUP.
+            - Khi xác minh đạt: ghi mốc vào repo state và đẩy tag deployed/flex_core/<môi trường>/<commit> lên flex-database.
+            - Gói phải được xác minh ở dev trước khi lên uat, và ở uat trước khi lên prod.
 
             YÊU CẦU
             - Job database/flex-database-ci đã tạo release/release.json cho số build tương ứng.
-            - Biến FLEX_DB_HOST, FLEX_DB_PORT và mật khẩu flex_core_db_password qua OpenBao.
+            - Biến FLEX_DB_DEV_HOST/PORT, FLEX_DB_UAT_HOST/PORT, FLEX_DB_PROD_HOST/PORT; mỗi môi trường một database riêng.
+            - Khóa OpenBao (secret postgres): flex_core_db_password cho dev, flex_core_uat_db_password, flex_core_prod_db_password.
             - Credential db-state-git-ssh (Deploy Key có quyền ghi) cho repo Private Git State (FLEX_DB_STATE_REPO).
+            - Credential github-ssh có quyền ghi flex-database để đẩy tag phát hành.
         ''').stripIndent().trim())
         if (action == 'ci') {
             parameters {
                 stringParam('TRIGGER_REPO', '', 'Repo kích hoạt (flex-database, flex-k8s hoặc flex-jenkins)')
                 stringParam('TRIGGER_COMMIT', '', 'SHA commit (40 ký tự hex) kích hoạt CI')
+                stringParam('DB_BASELINE_REFS', '', 'Mốc bổ sung (SHA, cách nhau bằng dấu phẩy); chỉ cần khi chưa có mốc phát hành')
             }
         } else if (action == 'deploy') {
             parameters {
                 choiceParam('ENVIRONMENT', ['dev', 'uat', 'prod'], 'Môi trường database đích')
                 stringParam('CI_BUILD', '', 'Số build của database/flex-database-ci')
                 choiceParam('MODE', ['PREVIEW', 'UPDATE', 'RECONCILE', 'RESUME'], 'Hành động triển khai')
+                booleanParam('BACKUP', false, 'Sao lưu và khôi phục thử trước khi áp dụng trên dev; uat và prod luôn sao lưu')
             }
         } else if (action == 'pr') {
             parameters {

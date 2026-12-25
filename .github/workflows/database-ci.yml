@@ -3,7 +3,10 @@ on:
   push:
     branches: [main]
     paths:
-      - 'pipelines/database/**'
+      - 'pipelines/database/ci.Jenkinsfile'
+      - 'pipelines/database/ci.sh'
+      - 'pipelines/database/db-container.sh'
+      - 'pipelines/database/state-git.sh'
       - '.github/workflows/database-ci.yml'
 
 permissions: {}
