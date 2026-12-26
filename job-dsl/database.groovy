@@ -37,7 +37,7 @@ folder('database') {
 
             YÊU CẦU
             - Job database/flex-database-ci đã phát hành bản vào repo state.
-            - Plugin uno-choice; script của ARTIFACT_VERSION đã được duyệt ở In-process Script Approval (chưa duyệt thì danh sách báo lỗi).
+            - Plugin uno-choice; hai script của ARTIFACT_VERSION đã được duyệt ở In-process Script Approval (chưa duyệt thì danh sách rỗng).
             - Biến FLEX_DB_DEV_HOST/PORT, FLEX_DB_UAT_HOST/PORT, FLEX_DB_PROD_HOST/PORT; mỗi môi trường một database riêng.
             - Khóa OpenBao (secret postgres): flex_core_db_password cho dev, flex_core_uat_db_password, flex_core_prod_db_password.
             - Credential db-state-git-ssh (Deploy Key có quyền ghi) cho repo Private Git State (FLEX_DB_STATE_REPO).

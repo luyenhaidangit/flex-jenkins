@@ -138,7 +138,7 @@ Mỗi lỗi in kèm `Bước tiếp theo:`. Dùng lại đúng `ARTIFACT_VERSION
 | Chạy dở | Xem changeset lỗi, sửa nguyên nhân rồi `RESUME` |
 | Database có lịch sử nhưng thiếu mốc | `PREVIEW`, đối chiếu changeset, rồi `RECONCILE` |
 | Đã chạy đủ nhưng schema lệch schema chuẩn hoặc `verification.sql` không đạt | Xem `evidence/schema.diff`. Thêm changeset sửa, chạy CI rồi `RESUME` với phiên bản mới (log ghi `UPDATE` nếu không còn gì chờ đối soát). Nếu lệch do sửa tay thì hoàn tác rồi `RECONCILE` với `ARTIFACT_VERSION` cũ |
-| Danh sách `ARTIFACT_VERSION` chỉ có `LOI-DOC-DANH-SACH-...` | Duyệt script ở Manage Jenkins → In-process Script Approval (làm lại mỗi khi script trong `job-dsl/database.groovy` đổi), rồi mở lại form |
+| Danh sách `ARTIFACT_VERSION` rỗng hoặc chỉ có `LOI-DOC-DANH-SACH-...` | Duyệt cả script chính và script dự phòng ở Manage Jenkins → In-process Script Approval (làm lại mỗi khi script trong `job-dsl/database.groovy` đổi), rồi mở lại form |
 | Danh sách chỉ có `CHUA-CO-BAN-PHAT-HANH` | Chạy CI; CI dựng lại danh sách từ repo state |
 | Chưa có mốc nào nên CI dừng | Chạy CI với `DB_BASELINE_REFS` là commit đã triển khai gần nhất |
 | Có schema nhưng không có lịch sử Liquibase | Xác định baseline riêng, không chạy `UPDATE` |
