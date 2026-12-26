@@ -3,22 +3,9 @@ folder('database') {
     description('Kiểm tra, phát hành và nâng cấp database Flex.')
 }
 
-['ci', 'deploy', 'pr'].each { action ->
+['ci', 'deploy'].each { action ->
     pipelineJob("database/flex-database-${action}") {
-        description((action == 'pr' ? '''
-            Kiểm tra pull request của flex-database trên agent database-pr cô lập.
-
-            CÁCH CHẠY
-            - Truyền PR_NUMBER (số nguyên dương) của pull request trên repo flex-database.
-
-            KẾT QUẢ
-            - Checkout nhánh PR và chạy kiểm thử migration cùng PostgreSQL phiên bản khớp manifest flex-k8s.
-            - Không đẩy image và không triển khai lên database dùng chung.
-
-            YÊU CẦU
-            - Agent Linux riêng có label database-pr, tách biệt khỏi master, Docker socket, OpenBao và mạng database.
-            - Cài sẵn Node.js, Liquibase/JDBC, POSTGRES_BIN khớp phiên bản và credential github-ssh.
-        ''' : action == 'ci' ? '''
+        description((action == 'ci' ? '''
             Kiểm thử nhánh main của flex-database và đóng gói image migration bất biến.
 
             CÁCH CHẠY
@@ -66,10 +53,6 @@ folder('database') {
                 stringParam('CI_BUILD', '', 'Số build của database/flex-database-ci')
                 choiceParam('MODE', ['PREVIEW', 'UPDATE', 'RECONCILE', 'RESUME'], 'Hành động triển khai')
                 booleanParam('BACKUP', false, 'Sao lưu và khôi phục thử trước khi áp dụng trên dev; uat và prod luôn sao lưu')
-            }
-        } else if (action == 'pr') {
-            parameters {
-                stringParam('PR_NUMBER', '', 'Số pull request của flex-database')
             }
         }
         definition {
