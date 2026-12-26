@@ -9,7 +9,6 @@ folder('infra') {
     - host-bootstrap: kiểm tra sức khoẻ và chuẩn hoá Host Ubuntu.
     - jenkins-host-access: cập nhật tài khoản vận hành flex-ops trên host.
     - compose-deploy: triển khai dịch vụ Docker Compose trong project flex-platform lên production.
-    - chuyennguoidilam-deploy: build và triển khai web chuyennguoidilam (2 service) qua compose-deploy.
   '''.stripIndent().trim())
 }
 
@@ -45,42 +44,6 @@ pipelineJob('infra/compose-deploy') {
         }
       }
       scriptPath('pipelines/infra/compose-deploy.Jenkinsfile')
-      lightweight(true)
-    }
-  }
-}
-
-// Build và triển khai web chuyennguoidilam: gọi lần lượt infra/compose-deploy (BUILD_ON_SERVER) cho 2 service. Chạy tay.
-pipelineJob('infra/chuyennguoidilam-deploy') {
-  description('''
-    Build web Next.js chuyennguoidilam trên host từ code mới nhất của nhánh main (REPO_REF trong flex-environment/docker-compose.app.yml), rồi thay container của cả 2 service.
-
-    CÁCH CHẠY
-    - Không có tham số: bấm Build Now.
-    - Chạy lần lượt infra/compose-deploy với DEPLOY_MODE=BUILD_ON_SERVER cho chuyennguoidilam (luyenhaidangit.pro/chuyennguoidilam), rồi chuyennguoidilam-root (chuyennguoidilam.io.vn).
-
-    KẾT QUẢ
-    - Service đầu lỗi thì dừng, không chạy service sau. Chi tiết lỗi xem ở lượt compose-deploy tương ứng.
-    - Mỗi service tự lấy SHA mới nhất của main lúc chạy và in ra source_commit trong log compose-deploy. Commit mới trên main giữa 2 service sẽ làm 2 bản lệch nhau; chạy lại job để đồng bộ.
-    - Muốn khoá một phiên bản: đặt REPO_REF là SHA đầy đủ cho cả 2 service trong flex-environment rồi push main.
-    - compose-deploy giữ image trước đó với tag flex-rollback/service:<hash> để quay lui.
-
-    YÊU CẦU
-    - Job infra/compose-deploy hoạt động (launcher giao dịch đã cài bằng setup/init-host-ops.sh).
-    - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
-  '''.stripIndent().trim())
-  definition {
-    cpsScm {
-      scm {
-        git {
-          remote {
-            url('git@github.com:luyenhaidangit/flex-jenkins.git')
-            credentials('github-ssh')
-          }
-          branch('main')
-        }
-      }
-      scriptPath('pipelines/infra/chuyennguoidilam-deploy.Jenkinsfile')
       lightweight(true)
     }
   }
