@@ -1,6 +1,6 @@
 # Nâng cấp flex_core bằng Jenkins
 
-Workflow `.github/workflows/database-ci.yml` trong từng repo `flex-database`, `flex-k8s` và `flex-jenkins` yêu cầu Jenkins chạy `database/flex-database-ci` qua endpoint `/buildWithParameters` khi có push vào `main` (có `paths:` filter), truyền kèm `TRIGGER_REPO` và `TRIGGER_COMMIT`. Repo kích hoạt được checkout đúng SHA đã gửi; hai repo còn lại lấy `main`. Vẫn có thể chạy build thủ công (để trống cả hai tham số = lấy `HEAD` của `main`). CI kiểm thử PostgreSQL theo image trong manifest `flex-k8s` và ghi `release/release.json` gồm `databaseCommit` (cùng `commit`), `pipelineCommit`, `platformCommit`, `postgresImageDigest`, `triggerRepo`, `triggerCommit` và digest image migration bất biến. CI cũng ghi `release/schema.sql` là schema chuẩn của gói. `database/flex-database-deploy` lấy gói từ số build CI đã chỉ định, đối chiếu digest và mã băm schema trước khi chạy. Cấu hình giữ các build CI được chọn để promote cho đến khi mọi môi trường đã dùng xong bundle.
+Workflow `.github/workflows/database-ci.yml` trong từng repo `flex-database`, `flex-k8s` và `flex-jenkins` yêu cầu Jenkins chạy `database/flex-database-ci` qua endpoint `/buildWithParameters` khi có push vào `main` (có `paths:` filter), truyền kèm `TRIGGER_REPO` và `TRIGGER_COMMIT`. Repo kích hoạt được checkout đúng SHA đã gửi; hai repo còn lại lấy `main`. Vẫn có thể chạy build thủ công (để trống cả hai tham số = lấy `HEAD` của `main`). CI kiểm thử PostgreSQL theo image trong manifest `flex-k8s` và ghi `release/release.json` gồm `databaseCommit` (cùng `commit`), `pipelineCommit`, `platformCommit`, `postgresImageDigest`, `triggerRepo`, `triggerCommit` và digest image migration bất biến. CI cũng ghi `release/schema.sql` là schema chuẩn của gói, rồi phát hành cả hai vào `releases/<phiên bản>/` của repo state. `database/flex-database-deploy` lấy bản theo phiên bản từ repo state, đối chiếu commit, digest và mã băm schema trước khi chạy, nên không phụ thuộc lịch sử build CI.
 
 Pull request của `flex-database` được kiểm tra bằng GitHub Actions trong chính repo đó (`database-pr.yml`), không dùng Jenkins hay secret.
 
@@ -96,9 +96,13 @@ gh secret list --repo luyenhaidangit/flex-jenkins
 
 ## Triển khai
 
-1. Chạy `database/flex-database-ci` (hoặc lấy build tự động gần nhất). Khi không có gì đổi, log in sẵn `CI_BUILD` cần dùng.
-2. Chạy Deploy với `PREVIEW`; đọc môi trường, đích, phiên bản và danh sách changeset trong log.
-3. Chạy `UPDATE`. CI không tự gọi bước này.
+Phiên bản bản phát hành có dạng `<releaseVersion>-<shortSha>` (ví dụ `1.0.0.1-e6e7aa1`); khi cùng tên nhưng khác image, schema hoặc phiên bản PostgreSQL thì thêm `-r2`, `-r3`. Bản đã phát hành không bị ghi đè. Số build CI chỉ để tra log.
+
+1. CI phát hành bản mới từ đỉnh `main` thì tự chạy Deploy `dev` với `MODE=UPDATE`. Chạy lại CI không đổi nội dung thì không triển khai.
+2. Triển khai uat, prod: chọn `ENVIRONMENT`, giữ hoặc đổi `ARTIFACT_VERSION` (mặc định bản mới nhất), để `MODE=UPDATE`. Một lượt chạy xem trước, chờ phê duyệt, rồi áp dụng đúng bản đó. Đọc môi trường, đích, phiên bản và danh sách changeset trong log trước khi duyệt.
+3. `PREVIEW` chỉ xem trước. `PINNED_VERSION` chỉ dành cho CI, người vận hành để trống.
+
+Lượt đang chờ phê duyệt làm lượt sau (kể cả dev tự động) phải xếp hàng tối đa 15 phút.
 
 | | `dev` | `uat` | `prod` |
 | --- | --- | --- | --- |
@@ -118,13 +122,14 @@ Liquibase và container tạm của CI, triển khai, sao lưu chỉ dùng CPU c
 - Repo state, thư mục `databases/flex_core/<env>/`:
   - `last-success.json`: mốc hiện tại.
   - `pending.json`: đang áp dụng hoặc chờ đối soát; được đẩy lên Git trước khi chạy `liquibase update`. Bản sao lưu và lý do chấp nhận mất dữ liệu trong file này được giữ lại ở mốc sau `RECONCILE` hoặc `RESUME`; `backup` luôn là bản trước thay đổi đầu tiên.
-  - `verified/<digest>.json`: gói đã xác minh ở môi trường này, dùng để xét gói được lên môi trường kế tiếp.
+  - `verified/<phiên bản>.json`: bản đã xác minh ở môi trường này, dùng để xét bản được lên môi trường kế tiếp.
+- `releases/<phiên bản>/release.json`, `schema.sql`: bản phát hành bất biến.
 - `ci/last-ci.json`: gói CI gần nhất, để tái sử dụng image khi nội dung không đổi.
 - Tag `deployed/flex_core/<env>/<commit12>` trên `flex-database`: bất biến. CI và PR dùng tag để chặn sửa migration đã triển khai. CI dừng nếu có tag của một môi trường mà repo state thiếu mốc.
 
 ## Xử lý lần chạy lỗi
 
-Mỗi lỗi in kèm `Bước tiếp theo:`. Dùng lại đúng `CI_BUILD` của lần lỗi, trừ khi dùng gói sửa: `RESUME` chỉ nhận gói khác khi lần trước đã chạy đủ changeset và gói đó có số build mới hơn.
+Mỗi lỗi in kèm `Bước tiếp theo:`. Dùng lại đúng `ARTIFACT_VERSION` của lần lỗi, trừ khi dùng gói sửa: `RESUME` chỉ nhận gói khác khi lần trước đã chạy đủ changeset và commit của gói đó là hậu duệ của commit đang chờ.
 
 | Tình huống | Cách xử lý |
 | --- | --- |
@@ -132,7 +137,9 @@ Mỗi lỗi in kèm `Bước tiếp theo:`. Dùng lại đúng `CI_BUILD` của 
 | Đã chạy đủ, lỗi ở bước ghi Git hoặc đẩy tag | Khắc phục GitHub, chạy `RECONCILE`; migration không chạy lại |
 | Chạy dở | Xem changeset lỗi, sửa nguyên nhân rồi `RESUME` |
 | Database có lịch sử nhưng thiếu mốc | `PREVIEW`, đối chiếu changeset, rồi `RECONCILE` |
-| Đã chạy đủ nhưng schema lệch schema chuẩn hoặc `verification.sql` không đạt | Xem `evidence/schema.diff`. Thêm changeset sửa, chạy CI rồi `RESUME` với số build mới (log ghi `UPDATE` nếu không còn gì chờ đối soát). Nếu lệch do sửa tay thì hoàn tác rồi `RECONCILE` với `CI_BUILD` cũ |
+| Đã chạy đủ nhưng schema lệch schema chuẩn hoặc `verification.sql` không đạt | Xem `evidence/schema.diff`. Thêm changeset sửa, chạy CI rồi `RESUME` với phiên bản mới (log ghi `UPDATE` nếu không còn gì chờ đối soát). Nếu lệch do sửa tay thì hoàn tác rồi `RECONCILE` với `ARTIFACT_VERSION` cũ |
+| Danh sách `ARTIFACT_VERSION` chỉ có `LOI-DOC-DANH-SACH-...` | Duyệt script ở Manage Jenkins → In-process Script Approval (làm lại mỗi khi script trong `job-dsl/database.groovy` đổi), rồi mở lại form |
+| Danh sách chỉ có `CHUA-CO-BAN-PHAT-HANH` | Chạy CI; CI dựng lại danh sách từ repo state |
 | Chưa có mốc nào nên CI dừng | Chạy CI với `DB_BASELINE_REFS` là commit đã triển khai gần nhất |
 | Có schema nhưng không có lịch sử Liquibase | Xác định baseline riêng, không chạy `UPDATE` |
 

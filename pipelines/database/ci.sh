@@ -83,15 +83,18 @@ baselines_hash="$(printf '%s\n' "${baselines[@]}" | sha256sum | cut -d' ' -f1)"
 baselines_json="$(printf '%s\n' "${baselines[@]}" | jq -R . | jq -s .)"
 
 last_build="$state_dir/ci/last-ci.json"
+catalog="${JENKINS_HOME:?}/flex-database/artifacts.txt"
 if [ -r "$last_build" ] && [ "$(jq -r '.commit // ""' "$last_build")" = "$commit" ] &&
    [ "$(jq -r '.postgresImage // ""' "$last_build")" = "$image" ] &&
    [ "$(jq -r '.pipelineCommit // ""' "$last_build")" = "$pipeline_commit" ] &&
    [ "$(jq -r '.platformCommit // ""' "$last_build")" = "$platform_commit" ] &&
    [ "$(jq -r '.imageRepo // ""' "$last_build")" = "$image_repo" ] &&
    [ "$(jq -r '.baselinesHash // ""' "$last_build")" = "$baselines_hash" ] &&
-   [ -n "$(jq -r '.schemaHash // ""' "$last_build")" ]; then
+   [ -n "$(jq -r '.schemaHash // ""' "$last_build")" ] &&
+   [ -r "$state_dir/releases/$(jq -r '.artifactVersion // "-"' "$last_build")/release.json" ]; then
   echo "Commit (database/pipeline/platform), image repo, phiên bản PostgreSQL và tập baseline đã được kiểm thử."
-  echo "Dùng CI_BUILD=$(jq -r '.ciBuild' "$last_build") để triển khai."
+  echo "Dùng ARTIFACT_VERSION=$(jq -r '.artifactVersion' "$last_build") để triển khai."
+  write_release_catalog "$catalog"
   exit 0
 fi
 
@@ -200,6 +203,9 @@ jq -n --arg releaseVersion "$release_version" --arg schemaHash "$schema_hash" --
   '{releaseVersion:$releaseVersion,schemaHash:$schemaHash,commit:$commit,databaseCommit:$databaseCommit,pipelineCommit:$pipeline,platformCommit:$platformCommit,postgresImage:$image,postgresImageDigest:$postgresImageDigest,imageRepo:$imageRepo,imageTag:$imageTag,imageRef:$imageRef,imageDigest:$imageDigest,digest:$imageDigest,artifactHash:$artifactHash,ciBuild:$build,triggerRepo:$triggerRepo,triggerCommit:$triggerCommit,baselines:$baselines,baselinesHash:$baselinesHash}' \
   > "$release_dir/release.json"
 
-mkdir -p "$state_dir/ci"
-cp "$release_dir/release.json" "$state_dir/ci/last-ci.json"
-state_commit_and_push "ci(flex_core): build #${BUILD_NUMBER:-local} commit ${commit:0:12}" "ci/last-ci.json"
+published="$(publish_release "$release_dir/release.json" "$release_dir/schema.sql")"
+read -r artifact_version publish_status <<<"$published"
+write_release_catalog "$catalog"
+echo "Bản phát hành: $artifact_version ($publish_status)"
+# Chỉ bản mới mới được tự triển khai lên dev.
+[ "$publish_status" != new ] || printf '%s\n' "$artifact_version" > "$release_dir/artifact-version.txt"

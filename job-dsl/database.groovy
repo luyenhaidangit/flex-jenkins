@@ -13,19 +13,20 @@ folder('database') {
 
             KẾT QUẢ
             - Lưu release/release.json (gồm phiên bản, databaseCommit, pipelineCommit, platformCommit, postgresImageDigest) và release/schema.sql, đẩy Docker image khi nội dung artifact thay đổi.
-            - Không tự động triển khai; chạy database/flex-database-deploy thủ công sau khi xem trước (PREVIEW).
+            - Phát hành releases/<phiên bản> vào repo state (phiên bản = <releaseVersion>-<shortSha>, thêm -r2 khi trùng tên khác nội dung).
+            - Bản mới từ đỉnh main được tự triển khai lên dev; uat và prod do người vận hành chạy.
 
             YÊU CẦU
             - Credential github-ssh để checkout flex-jenkins, flex-k8s và flex-database.
             - Credential dockerhub-creds để đẩy image migration.
             - Credential db-state-git-ssh (Deploy Key có quyền ghi) cho repo Private Git State (FLEX_DB_STATE_REPO).
         ''' : '''
-            Áp dụng hoặc đối soát gói migration flex_core từ một build CI đã kiểm thử.
+            Áp dụng hoặc đối soát một bản phát hành migration flex_core đã kiểm thử.
 
             CÁCH CHẠY
             - Chọn ENVIRONMENT (dev, uat, prod; mặc định dev) làm môi trường database đích.
-            - Nhập CI_BUILD là số build của database/flex-database-ci.
-            - Chọn MODE: PREVIEW (mặc định, chỉ xem trước), UPDATE (áp dụng), RECONCILE (đối soát lần chạy cũ) hoặc RESUME (chạy tiếp gói bị gián đoạn).
+            - Chọn ARTIFACT_VERSION (mặc định bản mới nhất). PINNED_VERSION để trống, chỉ CI dùng.
+            - Chọn MODE: UPDATE (mặc định, xem trước rồi áp dụng), PREVIEW (chỉ xem trước), RECONCILE (đối soát lần chạy cũ) hoặc RESUME (chạy tiếp gói bị gián đoạn).
 
             KẾT QUẢ
             - Luôn chạy bước xem trước và lưu artifact evidence/* trước khi thực thi thay đổi.
@@ -35,7 +36,8 @@ folder('database') {
             - Gói phải được xác minh ở dev trước khi lên uat, và ở uat trước khi lên prod.
 
             YÊU CẦU
-            - Job database/flex-database-ci đã tạo release/release.json cho số build tương ứng.
+            - Job database/flex-database-ci đã phát hành bản vào repo state.
+            - Plugin uno-choice; script của ARTIFACT_VERSION đã được duyệt ở In-process Script Approval (chưa duyệt thì danh sách báo lỗi).
             - Biến FLEX_DB_DEV_HOST/PORT, FLEX_DB_UAT_HOST/PORT, FLEX_DB_PROD_HOST/PORT; mỗi môi trường một database riêng.
             - Khóa OpenBao (secret postgres): flex_core_db_password cho dev, flex_core_uat_db_password, flex_core_prod_db_password.
             - Credential db-state-git-ssh (Deploy Key có quyền ghi) cho repo Private Git State (FLEX_DB_STATE_REPO).
@@ -50,8 +52,20 @@ folder('database') {
         } else if (action == 'deploy') {
             parameters {
                 choiceParam('ENVIRONMENT', ['dev', 'uat', 'prod'], 'Môi trường database đích')
-                stringParam('CI_BUILD', '', 'Số build của database/flex-database-ci')
-                choiceParam('MODE', ['PREVIEW', 'UPDATE', 'RECONCILE', 'RESUME'], 'Hành động triển khai')
+                activeChoiceParam('ARTIFACT_VERSION') {
+                    description('Bản phát hành đã kiểm thử, mới nhất trước')
+                    choiceType('SINGLE_SELECT')
+                    groovyScript {
+                        script('''
+                            def file = new File(jenkins.model.Jenkins.get().rootDir, 'flex-database/artifacts.txt')
+                            def versions = file.exists() ? file.readLines().findAll { it } : []
+                            return versions ? [versions[0] + ':selected'] + versions.drop(1) : ['CHUA-CO-BAN-PHAT-HANH:selected']
+                        '''.stripIndent().trim())
+                        fallbackScript("return ['LOI-DOC-DANH-SACH-kiem-tra-Script-Approval:selected']")
+                    }
+                }
+                stringParam('PINNED_VERSION', '', 'Chỉ dành cho CI; có giá trị thì được dùng thay ARTIFACT_VERSION')
+                choiceParam('MODE', ['UPDATE', 'PREVIEW', 'RECONCILE', 'RESUME'], 'Hành động triển khai')
                 booleanParam('BACKUP', false, 'Sao lưu và khôi phục thử trước khi áp dụng trên dev; uat và prod luôn sao lưu')
             }
         }

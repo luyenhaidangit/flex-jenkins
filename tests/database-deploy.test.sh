@@ -49,6 +49,7 @@ case "$*" in
   *" update") [ -z "${FAKE_UPDATE_FAIL:-}" ] || exit 1; cp "$FAKE/package" "$FAKE/history" ;;
   *"--entrypoint awk"*) cat "$FAKE/sql" ;;
   pull*) [ -z "${FAKE_PULL_FAIL:-}" ] || exit 1 ;;
+  "image inspect"*) printf 'repo/db@sha256:%s\n' "$(printf 'a%.0s' {1..64})" ;;
   *verification.sql*) echo "SELECT 1;" ;;
   *) echo "docker giả chưa hỗ trợ: $*" >&2; exit 9 ;;
 esac
@@ -81,10 +82,11 @@ SH
   git clone -q --bare "$root/source" "$root/source.git"
   git clone -q --bare "$root/source" "$root/state.git"
   export DB_STATE_REPO="$root/state.git" DB_STATE_BRANCH=main DB_STATE_PUSH_RETRIES=1 DB_SOURCE_REPO="$root/source.git"
-  jq -n --arg c "$commit" --arg d "sha256:$hex" '{commit:$c,imageRef:("repo/db@"+$d),imageDigest:$d,
-    postgresImage:"postgres:16.16-alpine",ciBuild:"7",releaseVersion:"v1.1"}' > "$WORKSPACE/release/release.json"
+  version="v1.1-${commit:0:7}"
+  jq -n --arg c "$commit" --arg d "sha256:$hex" --arg v "$version" '{commit:$c,imageRef:("repo/db@"+$d),imageDigest:$d,
+    postgresImage:"postgres:16.16-alpine",ciBuild:"7",releaseVersion:"v1.1",artifactVersion:$v}' > "$WORKSPACE/release/release.json"
   unset "${!FLEX_DB_@}" APPROVED_BY FAKE_DUMP_FAIL FAKE_RESTORE_FAIL FAKE_UPDATE_FAIL FAKE_DB_SIZE FAKE_QUERY_FAIL FAKE_PULL_FAIL
-  export FLEX_DB_DEV_HOST=dev.db FLEX_DB_DEV_PORT=5432 REQUESTED_BY=nguoi-yeu-cau BACKUP=false RELEASE_BUILD=7 BUILD_TAG=test-1
+  export FLEX_DB_DEV_HOST=dev.db FLEX_DB_DEV_PORT=5432 REQUESTED_BY=nguoi-yeu-cau BACKUP=false ARTIFACT_VERSION="$version" BUILD_TAG=test-1
   mkdir -p "$JENKINS_HOME/.postgresql"; : > "$JENKINS_HOME/.postgresql/root.crt"
 }
 deploy() { # <env> <mode>
@@ -107,7 +109,7 @@ adopt() { ok dev PREVIEW; APPROVED_BY=nguoi-duyet ok dev RECONCILE; }
 mark_verified() {
   git clone -q "$root/state.git" "$root/seed"
   mkdir -p "$root/seed/databases/flex_core/$1/verified"
-  echo '{}' > "$root/seed/databases/flex_core/$1/verified/$hex.json"
+  echo '{}' > "$root/seed/databases/flex_core/$1/verified/$version.json"
   git -C "$root/seed" add . && git -C "$root/seed" commit -qm mark && git -C "$root/seed" push -q origin HEAD:main
 }
 updated=' update$'
@@ -151,7 +153,7 @@ cp "$FAKE/package" "$FAKE/history"
 adopt
 not_called "$updated"
 state dev/last-success.json | jq -e '.result=="verified" and .systemIdentifier=="7000000000000000001" and .releaseVersion=="v1.1" and .approvedBy=="nguoi-duyet"' >/dev/null || fail 'mốc khôi phục sai'
-state "dev/verified/$hex.json" >/dev/null || fail 'thiếu dấu gói đã xác minh'
+state "dev/verified/$version.json" >/dev/null || fail 'thiếu dấu gói đã xác minh'
 [ "$(git -C "$root/source.git" rev-parse "deployed/flex_core/dev/${commit:0:12}^{commit}")" = "$commit" ] || fail 'thiếu tag phát hành'
 
 setup update
@@ -178,13 +180,6 @@ setup unexpected-errors
 FAKE_QUERY_FAIL=1 rejected dev PREVIEW 'Trạng thái:'
 echo '{' > "$WORKSPACE/release/release.json"
 rejected dev PREVIEW 'LỖI'
-if (cd "$WORKSPACE" && bash pipelines/database/prepare-release.sh) > "$root/out" 2>&1; then fail 'gói hỏng phải bị từ chối'; fi
-grep -Fq 'Bước tiếp theo:' "$root/out" || fail 'prepare-release thiếu hướng dẫn khi gói hỏng'
-jq -n --arg c "$commit" --arg d "sha256:$hex" --arg h "$(sha256sum < "$WORKSPACE/release/schema.sql" | cut -d' ' -f1)" \
-  '{commit:$c,imageRef:("repo/db@"+$d),imageDigest:$d,releaseVersion:"v1.1",schemaHash:$h}' > "$WORKSPACE/release/release.json"
-if (cd "$WORKSPACE" && PATH="$temp/bin:$PATH" FAKE_PULL_FAIL=1 bash pipelines/database/prepare-release.sh) > "$root/out" 2>&1; then fail 'pull lỗi phải dừng'; fi
-grep -Fq 'Bước tiếp theo:' "$root/out" || fail 'prepare-release thiếu hướng dẫn khi pull lỗi'
-
 setup drift
 rejected dev UPDATE 'xem trước'
 ok dev PREVIEW
@@ -224,6 +219,47 @@ ok dev PREVIEW
 APPROVED_BY=a rejected dev RECONCILE 'trỏ tới commit khác'
 }
 
+test_release_selection() {
+# --- Chọn bản theo phiên bản: lấy từ state repo, kiểm tra trước khi chạm database
+publish() { # <thư mục phiên bản> <bộ lọc jq>
+  local seed="$root/publish"
+  rm -rf "$seed"; git clone -q "$root/state.git" "$seed"
+  mkdir -p "$seed/releases/$1"
+  jq -n --arg c "$commit" --arg d "sha256:$hex" --arg v "$1" --arg h "$(printf 'CREATE TABLE a ();\n' | sha256sum | cut -d' ' -f1)" \
+    '{commit:$c,imageRef:("repo/db@"+$d),imageDigest:$d,releaseVersion:"v1.1",schemaHash:$h,artifactVersion:$v,ciBuild:"7"}' \
+    | jq "$2" > "$seed/releases/$1/release.json"
+  printf 'CREATE TABLE a ();\n' > "$seed/releases/$1/schema.sql"
+  git -C "$seed" add -A && git -C "$seed" commit -qm release && git -C "$seed" push -q origin HEAD:main
+}
+prepare() { # <phiên bản>
+  rm -rf "$WORKSPACE/release"
+  (cd "$WORKSPACE" && PATH="$temp/bin:$PATH" ARTIFACT_VERSION="$1" bash pipelines/database/prepare-release.sh) > "$root/out" 2>&1
+}
+refused() { # <phiên bản> <thông báo>
+  if prepare "$1"; then fail "$1 phải bị từ chối"; fi
+  grep -Fq -- "$2" "$root/out" || fail "thiếu thông báo: $2"
+  grep -Fq 'Bước tiếp theo:' "$root/out" || fail 'thiếu hướng dẫn bước tiếp theo'
+  not_called '^psql'
+}
+setup select
+publish "$version" .
+# docker giả cần trả digest khi inspect image.
+prepare "$version" || fail 'bản hợp lệ phải lấy được'
+[ "$(jq -r .artifactVersion "$WORKSPACE/release/release.json")" = "$version" ] || fail 'sai bản'
+refused '7' 'không đúng dạng'
+refused 'CHUA-CO-BAN-PHAT-HANH' 'không đúng dạng'
+refused 'v1.1-0000000' 'Không có bản'
+publish "v1.1-1111111" .
+refused 'v1.1-1111111' 'commit'
+publish "v1.2-${commit:0:7}" '.schemaHash=("0"*64)'
+refused "v1.2-${commit:0:7}" 'schema.sql không khớp'
+publish "v1.3-${commit:0:7}" '.imageRef="repo/db@sha256:khac"'
+refused "v1.3-${commit:0:7}" 'imageRef'
+publish "v1.4-${commit:0:7}" '.artifactVersion="v9-0000000"'
+refused "v1.4-${commit:0:7}" 'artifactVersion'
+FAKE_PULL_FAIL=1 refused "$version" 'Bước tiếp theo:'
+}
+
 test_promotion_and_backup() {
 # --- US-004: thứ tự, phê duyệt, sao lưu
 uat() { export FLEX_DB_UAT_HOST=uat.db FLEX_DB_UAT_PORT=5432; }
@@ -231,6 +267,20 @@ setup promotion
 uat
 rejected uat PREVIEW 'chưa được xác minh ở dev'
 not_called '^psql'
+
+setup promotion-by-version
+uat
+mark_verified dev
+jq --arg v "$version-r2" '.artifactVersion=$v' "$WORKSPACE/release/release.json" > "$root/r2.json"
+cp "$root/r2.json" "$WORKSPACE/release/release.json"; export ARTIFACT_VERSION="$version-r2"
+rejected uat PREVIEW 'chưa được xác minh ở dev'
+
+setup history-changed
+cp "$FAKE/package" "$FAKE/full"; head -1 "$FAKE/full" > "$FAKE/package"; adopt; cp "$FAKE/full" "$FAKE/package"
+ok dev PREVIEW
+printf 'z.sql::9::flex-team\n' >> "$FAKE/history"; printf 'z.sql::9::flex-team\n' >> "$FAKE/package"
+rejected dev UPDATE 'xem trước'
+not_called "$updated"
 
 setup same-cluster
 cp "$FAKE/package" "$FAKE/history"; adopt; uat
@@ -264,11 +314,15 @@ cp "$FAKE/package" "$FAKE/full"; head -1 "$FAKE/full" > "$FAKE/package"; adopt; 
 cp "$WORKSPACE/release/release.json" "$root/A.json"; cp "$FAKE/schema" "$FAKE/good"
 fixed="$(git -C "$root/source" commit-tree -p HEAD -m sua "$(git -C "$root/source" write-tree)")"
 git -C "$root/source" push -q "$root/source.git" "$fixed:refs/heads/main"
-use_fix() { # <số build>
-  jq --arg c "$fixed" --arg b "$1" '.commit=$c | .ciBuild=$b' "$root/A.json" > "$WORKSPACE/release/release.json"
-  export RELEASE_BUILD="$1"; echo 'c.sql::3::flex-team' >> "$FAKE/package"
+stray="$(git -C "$root/source" commit-tree -m la "$(git -C "$root/source" write-tree)")"
+git -C "$root/source" push -q "$root/source.git" "$stray:refs/heads/stray"
+use_fix() { # <số build> [commit]
+  local c="${2:-$fixed}"
+  export ARTIFACT_VERSION="v1.1-${c:0:7}"
+  jq --arg c "$c" --arg b "$1" --arg v "$ARTIFACT_VERSION" '.commit=$c | .ciBuild=$b | .artifactVersion=$v' "$root/A.json" > "$WORKSPACE/release/release.json"
+  echo 'c.sql::3::flex-team' >> "$FAKE/package"
 }
-use_original() { cp "$root/A.json" "$WORKSPACE/release/release.json"; cp "$FAKE/full" "$FAKE/package"; export RELEASE_BUILD=7; }
+use_original() { cp "$root/A.json" "$WORKSPACE/release/release.json"; cp "$FAKE/full" "$FAKE/package"; export ARTIFACT_VERSION="$version"; }
 
 # Changeset đang chạy dở: chỉ gói cũ được chạy tiếp.
 ok dev PREVIEW
@@ -283,9 +337,10 @@ echo 'CREATE TABLE lech ();' >> "$FAKE/schema"
 BACKUP=true rejected dev UPDATE 'Schema của đích khác'
 grep -Fq 'MODE=RESUME' "$root/out" || fail 'phải hướng dẫn RESUME bằng gói sửa'
 kept_backup="$(state dev/pending.json | jq -er .backup.file)"
-use_fix 6; ok dev PREVIEW
-APPROVED_BY=a rejected dev RESUME 'mới hơn'
-use_original; use_fix 8; ok dev PREVIEW
+use_fix 9 "$stray"; ok dev PREVIEW
+APPROVED_BY=a rejected dev RESUME 'hậu duệ'
+# Số build nhỏ hơn vẫn được nhận: thứ tự xét theo lịch sử commit.
+use_original; use_fix 6; ok dev PREVIEW
 rejected dev UPDATE 'đối soát'
 rejected dev RESUME 'phê duyệt'
 FAKE_UPDATE_FAIL=1 APPROVED_BY=a rejected dev RESUME 'Liquibase update thất bại'
@@ -319,9 +374,11 @@ state dev/last-success.json | jq -e '.backup.file != null and (.destructiveReaso
 test_target_and_state & first=$!
 test_promotion_and_backup & second=$!
 test_repair_release & third=$!
+test_release_selection & fourth=$!
 status=0
 wait "$first" || status=1
 wait "$second" || status=1
 wait "$third" || status=1
+wait "$fourth" || status=1
 [ "$status" = 0 ] || exit 1
 echo "OK: database-deploy.test.sh passed"

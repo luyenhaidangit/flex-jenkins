@@ -15,7 +15,6 @@ pipeline {
         disableConcurrentBuilds()
         timestamps()
         timeout(time: 25, unit: 'MINUTES')
-        copyArtifactPermission('/database/flex-database-deploy')
     }
     stages {
         stage('Lấy mã nguồn') {
@@ -78,6 +77,32 @@ pipeline {
                     }
                 }
                 archiveArtifacts artifacts: 'release/*', allowEmptyArchive: true, fingerprint: true
+                script {
+                    if (fileExists('release/release.json')) {
+                        currentBuild.displayName = "#${env.BUILD_NUMBER} ${readJSON(file: 'release/release.json').artifactVersion}"
+                    }
+                }
+            }
+        }
+        stage('Triển khai dev') {
+            when { expression { fileExists('release/artifact-version.txt') } }
+            steps {
+                script {
+                    // Commit cũ hơn đỉnh main (chạy lại, kích hoạt muộn) không được đè lên dev.
+                    def isTip = dir('database') {
+                        sh(returnStatus: true, script: 'test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"') == 0
+                    }
+                    if (!isTip) {
+                        echo 'Commit database không phải đỉnh main; không tự triển khai.'
+                        return
+                    }
+                    build job: '/database/flex-database-deploy', wait: false, parameters: [
+                        string(name: 'ENVIRONMENT', value: 'dev'),
+                        string(name: 'MODE', value: 'UPDATE'),
+                        string(name: 'PINNED_VERSION', value: readFile('release/artifact-version.txt').trim()),
+                        booleanParam(name: 'BACKUP', value: false)
+                    ]
+                }
             }
         }
     }

@@ -122,4 +122,44 @@ grep -Fq 'DB_STATE_SSH_KEY' "$temp/err.log"
   state_cleanup
 )
 
+# 6. Bản phát hành bất biến: đặt phiên bản, dùng lại, hậu tố -rN, danh sách mới nhất trước
+(
+  source "$helper"
+  export DB_STATE_REPO="$bare" DB_STATE_BRANCH="main" DB_STATE_DIR="$temp/work-release" DB_STATE_PUSH_RETRIES=2
+  state_init
+  printf 'CREATE TABLE a ();\n' > "$temp/schema.sql"
+  make() { # <digest> <schemaHash> <postgresImage> <ciBuild> [commit]
+    jq -n --arg d "$1" --arg s "$2" --arg p "$3" --arg b "$4" --arg c "${5:-e6e7aa112d2eb663e268c0d79ee110da8e87668b}" \
+      '{releaseVersion:"1.0.0.1",commit:$c,imageDigest:$d,schemaHash:$s,postgresImage:$p,ciBuild:$b}' > "$temp/release.json"
+  }
+  publish() { publish_release "$temp/release.json" "$temp/schema.sql"; }
+  make d1 s1 p1 1
+  [ "$(publish)" = "1.0.0.1-e6e7aa1 new" ]
+  [ "$(jq -r .artifactVersion "$temp/release.json")" = 1.0.0.1-e6e7aa1 ]
+  make d1 s1 p1 2
+  [ "$(publish)" = "1.0.0.1-e6e7aa1 existing" ]
+  [ "$(git -C "$bare" show main:releases/1.0.0.1-e6e7aa1/release.json | jq -r .ciBuild)" = 1 ]
+  [ "$(git -C "$bare" show main:ci/last-ci.json | jq -r '.ciBuild + " " + .artifactVersion')" = "2 1.0.0.1-e6e7aa1" ]
+  sleep 1
+  make d1 s1 p2 3
+  [ "$(publish)" = "1.0.0.1-e6e7aa1-r2 new" ]
+  sleep 1
+  make d1 s2 p2 4
+  [ "$(publish)" = "1.0.0.1-e6e7aa1-r3 new" ]
+  write_release_catalog "$temp/catalog/artifacts.txt"
+  [ "$(head -1 "$temp/catalog/artifacts.txt")" = 1.0.0.1-e6e7aa1-r3 ]
+  [ "$(wc -l < "$temp/catalog/artifacts.txt")" = 3 ]
+
+  # Nơi khác ghi cùng phiên bản giữa chừng: dừng, không ghi đè.
+  other="$temp/other"
+  git clone -q "$bare" "$other"
+  mkdir -p "$other/releases/1.0.0.1-aaaaaaa"
+  echo '{"imageDigest":"khac"}' > "$other/releases/1.0.0.1-aaaaaaa/release.json"
+  git -C "$other" add -A && git -C "$other" -c user.name=t -c user.email=t@flex.local commit -qm khac && git -C "$other" push -q origin HEAD:main
+  make d9 s9 p9 5 aaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  if publish >/dev/null 2>&1; then echo "LỖI: Đã ghi đè phiên bản của nơi khác." >&2; exit 1; fi
+  [ "$(git -C "$bare" show main:releases/1.0.0.1-aaaaaaa/release.json | jq -r .imageDigest)" = khac ]
+  state_cleanup
+)
+
 echo "OK: database-state-git.test.sh passed"

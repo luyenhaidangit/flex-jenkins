@@ -64,11 +64,12 @@ image_ref="$(jq -er '.imageRef' "$release")"
 digest="$(jq -er '.imageDigest' "$release")"
 image="$(jq -er '.postgresImage' "$release")"
 release_version="$(jq -er '.releaseVersion' "$release")"
-[[ "$(jq -er '.ciBuild' "$release")" = "${RELEASE_BUILD:?}" ]] || die "Gói không thuộc build CI $RELEASE_BUILD." "Chọn lại CI_BUILD."
+ci_build="$(jq -er '.ciBuild' "$release")"
+[[ "$(jq -er '.artifactVersion' "$release")" = "${ARTIFACT_VERSION:?}" ]] || die "Gói không phải bản $ARTIFACT_VERSION." "Chọn lại ARTIFACT_VERSION."
 [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ && "$image_ref" == *"@${digest}" ]] || die "Digest của gói không hợp lệ." "Chạy lại CI."
 [[ "$image" =~ ^postgres:([0-9]+)\.([0-9]+)-alpine$ ]] || die "Phiên bản PostgreSQL của gói không hợp lệ." "Chạy lại CI."
 version_num=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]}))
-verified_rel="verified/${digest#sha256:}.json"
+verified_rel="verified/$ARTIFACT_VERSION.json"
 
 result=failed
 before="" after="" fingerprint="" system_id="" backup='null' destructive='[]'
@@ -79,11 +80,11 @@ report() {
     after="$(history_hash 2>/dev/null || true)"
   fi
   jq -n --arg env "$env_name" --arg mode "$mode" --arg commit "$commit" --arg release "$release_version" \
-    --arg digest "$digest" --arg imageRef "$image_ref" --arg ci "$RELEASE_BUILD" --arg build "${BUILD_TAG:-}" \
+    --arg digest "$digest" --arg imageRef "$image_ref" --arg artifact "$ARTIFACT_VERSION" --arg ci "$ci_build" --arg build "${BUILD_TAG:-}" \
     --arg result "$result" --arg version "$image" --arg fingerprint "$fingerprint" --arg systemId "$system_id" \
     --arg requestedBy "${REQUESTED_BY:-}" --arg approvedBy "${APPROVED_BY:-}" --argjson backup "$backup" --argjson destructive "$destructive" \
     --arg before "$before" --arg after "$after" --arg time "$(date -u +%FT%TZ)" \
-    '{database:"flex_core",environment:$env,mode:$mode,commit:$commit,releaseVersion:$release,digest:$digest,imageDigest:$digest,
+    '{database:"flex_core",environment:$env,mode:$mode,commit:$commit,releaseVersion:$release,artifactVersion:$artifact,digest:$digest,imageDigest:$digest,
       imageRef:$imageRef,ciBuild:$ci,build:$build,requestedBy:$requestedBy,approvedBy:$approvedBy,backup:$backup,destructiveReasons:$destructive,
       result:$result,postgresImage:$version,targetIdentity:$fingerprint,systemIdentifier:$systemId,
       historyBefore:$before,historyAfter:$after,time:$time}' > "$report_file"
@@ -101,7 +102,7 @@ report() {
       code=1
     fi
     if [ "$code" != 0 ]; then
-      printf 'Bước tiếp theo: khắc phục Git rồi chạy MODE=RECONCILE với CI_BUILD=%s; migration không chạy lại.\n' "$RELEASE_BUILD" >&2
+      printf 'Bước tiếp theo: khắc phục Git rồi chạy MODE=RECONCILE với ARTIFACT_VERSION=%s; migration không chạy lại.\n' "$ARTIFACT_VERSION" >&2
     fi
   elif [ "$code" != 0 ]; then
     explain_failure
@@ -118,7 +119,7 @@ trap report EXIT
 
 case "$env_name" in uat) previous_env=dev ;; prod) previous_env=uat ;; *) previous_env="" ;; esac
 if [[ -n "$previous_env" && ! -r "$DB_STATE_DIR/databases/flex_core/$previous_env/$verified_rel" ]]; then
-  die "Gói CI $RELEASE_BUILD chưa được xác minh ở $previous_env." "Triển khai đúng gói này lên $previous_env trước."
+  die "Bản $ARTIFACT_VERSION chưa được xác minh ở $previous_env." "Triển khai đúng bản này lên $previous_env trước."
 fi
 if [[ "$mode" =~ ^(RECONCILE|RESUME)$ || ( "$mode" = UPDATE && "$env_name" != dev ) ]]; then
   [ -n "${APPROVED_BY:-}" ] || die "$mode trên $env_name cần được phê duyệt." "Chạy qua job Jenkins và phê duyệt sau khi xem trước."
@@ -208,7 +209,7 @@ sed -n 's/^-- Changeset //p' "$evidence/${mode,,}-expected.sql" | sort -u > "$ev
 history | sort -u > "$evidence/before-changesets.txt"
 [ -s "$evidence/expected-changesets.txt" ] || die "Không đọc được định danh changeset trong SQL xem trước."
 [ -z "$(comm -23 "$evidence/before-changesets.txt" "$evidence/expected-changesets.txt")" ] \
-  || die "Database có changeset không thuộc gói CI." "Chọn gói CI mới hơn hoặc tìm nguồn của changeset lạ."
+  || die "Database có changeset không thuộc gói CI." "Chọn ARTIFACT_VERSION mới hơn hoặc tìm nguồn của changeset lạ."
 db update-sql > "$evidence/${mode,,}-preview.sql" || die "Liquibase không tạo được SQL xem trước."
 sed -n 's/^-- Changeset //p' "$evidence/${mode,,}-preview.sql" > "$evidence/${mode,,}-pending-changesets.txt"
 pending_count="$(wc -l < "$evidence/${mode,,}-pending-changesets.txt")"
@@ -227,8 +228,8 @@ fi
 if [ "$mode" = PREVIEW ]; then
   result=previewed
   after="$before"
-  printf 'Môi trường: %s\nĐích: %s:%s/flex_core\nPhiên bản: %s\nCommit: %s\nDigest: %s\n' \
-    "$env_name" "$host" "$port" "$release_version" "$commit" "$digest"
+  printf 'Môi trường: %s\nĐích: %s:%s/flex_core\nPhiên bản: %s\nBản phát hành: %s (build CI %s)\nCommit: %s\nDigest: %s\n' \
+    "$env_name" "$host" "$port" "$release_version" "$ARTIFACT_VERSION" "$ci_build" "$commit" "$digest"
   if [ "$pending_count" = 0 ]; then
     echo 'Không có gì để áp dụng.'
   else
@@ -242,7 +243,7 @@ fi
 
 [[ -r "$evidence/preview.json" && "$(jq -r '.historyBefore' "$evidence/preview.json")" = "$before" ]] \
   || die "Chưa có bản xem trước khớp lịch sử hiện tại." "Chạy lại job từ bước PREVIEW."
-resume_step="Xem lỗi của changeset; nếu chưa có gì chạy thì RECONCILE để mở lại, nếu chạy dở thì sửa nguyên nhân rồi RESUME cùng CI_BUILD=$RELEASE_BUILD."
+resume_step="Xem lỗi của changeset; nếu chưa có gì chạy thì RECONCILE để mở lại, nếu chạy dở thì sửa nguyên nhân rồi RESUME cùng ARTIFACT_VERSION=$ARTIFACT_VERSION."
 
 take_backup() {
   [[ "$env_name" != dev || "${BACKUP:-false}" = true ]] || return 0
@@ -253,9 +254,9 @@ take_backup() {
 # Ghi dấu chờ lên Git trước khi chạy Liquibase để lần gián đoạn nào cũng đối soát được.
 write_pending() { # <mã băm lịch sử trước thay đổi đầu tiên>
   jq -n --arg env "$env_name" --arg commit "$commit" --arg before "$1" --arg build "${BUILD_TAG:-}" --arg identity "$fingerprint" \
-    --arg ci "$RELEASE_BUILD" --arg changesets "$(sha256sum < "$evidence/expected-changesets.txt" | cut -d' ' -f1)" \
+    --arg artifact "$ARTIFACT_VERSION" --arg ci "$ci_build" --arg changesets "$(sha256sum < "$evidence/expected-changesets.txt" | cut -d' ' -f1)" \
     --argjson backup "$backup" --argjson destructive "$destructive" \
-    '{environment:$env,commit:$commit,ciBuild:$ci,changesetsHash:$changesets,historyBefore:$before,build:$build,
+    '{environment:$env,commit:$commit,artifactVersion:$artifact,ciBuild:$ci,changesetsHash:$changesets,historyBefore:$before,build:$build,
       targetIdentity:$identity,backup:$backup,destructiveReasons:$destructive}' > "$pending_file"
   state_commit_and_push "cd(flex_core/$env_name): pending $mode ${commit:0:12} [${BUILD_TAG:-local}]" "$state_rel/pending.json" && return
   [ "$mode" = RESUME ] || rm -f "$pending_file"
@@ -282,9 +283,9 @@ elif [ "$mode" = RESUME ]; then
     if [[ "$(jq -er '.commit' "$pending_file")" != "$commit" ]]; then
       # Gói khác chỉ được sửa tiếp khi lần trước đã chạy đủ; chạy dở thì phải hoàn tất bằng đúng gói cũ.
       [[ "$(jq -r '.changesetsHash // ""' "$pending_file")" = "$(sha256sum < "$evidence/before-changesets.txt" | cut -d' ' -f1)" ]] \
-        || die "Lần cập nhật trước chưa chạy đủ changeset nên chưa nhận gói khác." "Chọn CI_BUILD=$(jq -r '.ciBuild // "của lần bị gián đoạn"' "$pending_file") rồi RECONCILE hoặc RESUME."
-      (( 10#$RELEASE_BUILD > 10#$(jq -er '.ciBuild' "$pending_file") )) \
-        || die "Gói sửa phải mới hơn gói đang chờ đối soát." "Chạy CI cho changeset sửa rồi dùng số build mới."
+        || die "Lần cập nhật trước chưa chạy đủ changeset nên chưa nhận gói khác." "Chọn ARTIFACT_VERSION=$(jq -r '.artifactVersion // "của lần bị gián đoạn"' "$pending_file") rồi RECONCILE hoặc RESUME."
+      is_descendant "$(jq -er '.commit' "$pending_file")" "$commit" \
+        || die "Commit của gói sửa phải là hậu duệ của commit đang chờ đối soát." "Chạy CI cho changeset sửa trên main rồi chọn phiên bản mới."
     fi
   elif [ "$drift" = false ]; then
     die "Không có lần triển khai nào cần chạy tiếp." "Dùng MODE=UPDATE."
@@ -296,7 +297,7 @@ elif [ "$mode" = RESUME ]; then
   db update || die "Liquibase update thất bại."
 elif [ -r "$pending_file" ]; then
   [[ "$(jq -er '.commit' "$pending_file")" = "$commit" ]] \
-    || die "Gói không khớp lần cập nhật đang chờ đối soát." "Chọn CI_BUILD của lần cập nhật bị gián đoạn, hoặc RESUME nếu gói này là gói sửa."
+    || die "Gói không khớp lần cập nhật đang chờ đối soát." "Chọn ARTIFACT_VERSION của lần cập nhật bị gián đoạn, hoặc RESUME nếu gói này là gói sửa."
   if [[ "$(jq -er '.historyBefore' "$pending_file")" = "$before" ]]; then
     rm -f "$pending_file"
     state_commit_and_push \
@@ -317,7 +318,7 @@ cmp -s "$evidence/after-changesets.txt" "$evidence/expected-changesets.txt" \
 # Không còn dấu chờ và lịch sử khớp mốc thì gói sửa đi theo UPDATE bình thường.
 repair_mode=RESUME
 [[ -e "$pending_file" || "$drift" = true ]] || repair_mode=UPDATE
-repair_step="Thêm changeset sửa, chạy CI rồi MODE=$repair_mode với số build mới. Nếu lệch do sửa tay thì hoàn tác và chạy RECONCILE với CI_BUILD=$RELEASE_BUILD."
+repair_step="Thêm changeset sửa, chạy CI rồi MODE=$repair_mode với phiên bản mới. Nếu lệch do sửa tay thì hoàn tác và chạy RECONCILE với ARTIFACT_VERSION=$ARTIFACT_VERSION."
 docker run --rm "${container_limits[@]}" --entrypoint cat "$image_ref" /workspace/databases/flex_core/verification.sql \
   | PGOPTIONS='-c default_transaction_read_only=on' psql -w -X -v ON_ERROR_STOP=1 -f - \
   || die "verification.sql không đạt." "$repair_step"

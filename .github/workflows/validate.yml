@@ -44,10 +44,10 @@ jobs:
         run: |
           python3 -c "import glob, yaml; [yaml.safe_load(open(p)) for p in glob.glob('.github/workflows/*.yml')]; print('YAML OK')"
 
-      - name: Enforce CI does not trigger CD
+      - name: Enforce CI only deploys dev
         run: |
           set -euo pipefail
-          if grep -rnE "build[[:space:]]+job:.*deploy" pipelines/database/ci.Jenkinsfile; then
-            echo "LỖI: CI pipeline không được tự động gọi job deploy (CD)." >&2
+          if grep -nE "[\"'](uat|prod)[\"']" pipelines/database/ci.Jenkinsfile; then
+            echo "LỖI: CI pipeline chỉ được tự triển khai dev." >&2
             exit 1
           fi

@@ -126,3 +126,58 @@ state_cleanup() {
     rm -rf -- "$DB_STATE_DIR"
   fi
 }
+
+# Ghi bản phát hành bất biến releases/<phiên bản>/ cùng ci/last-ci.json; in "<phiên bản> new|existing".
+# Cùng image, schema và PostgreSQL thì dùng lại bản cũ; khác thì thêm -r2, -r3. Gọi sau state_init.
+publish_release() { # <release.json> <schema.sql>
+  local release="${1:?}" schema="${2:?}" base commit version dir n=1 status=new tmp
+  base="$(jq -er '.releaseVersion' "$release")" && commit="$(jq -er '.commit' "$release")" || return 1
+  base="$base-${commit:0:7}" version="$base"
+  while dir="$DB_STATE_DIR/releases/$version"; [ -e "$dir/release.json" ]; do
+    if jq -e --slurpfile new "$release" '[.imageDigest, .schemaHash, .postgresImage] == ($new[0] | [.imageDigest, .schemaHash, .postgresImage])' \
+      "$dir/release.json" >/dev/null; then
+      status=existing
+      break
+    fi
+    n=$((n + 1)) version="$base-r$n"
+  done
+  tmp="$(mktemp)" || return 1
+  if [ "$status" = existing ]; then
+    jq --slurpfile old "$dir/release.json" '.artifactVersion=$old[0].artifactVersion | .createdAt=$old[0].createdAt' "$release" > "$tmp" || return 1
+  else
+    jq --arg v "$version" --arg t "$(date -u +%FT%TZ)" '.artifactVersion=$v | .createdAt=$t' "$release" > "$tmp" || return 1
+  fi
+  cat "$tmp" > "$release" && rm -f -- "$tmp" || return 1
+  mkdir -p "$DB_STATE_DIR/ci" "$dir" || return 1
+  cp "$release" "$DB_STATE_DIR/ci/last-ci.json" || return 1
+  if [ "$status" = new ]; then
+    cp "$release" "$dir/release.json" && cp "$schema" "$dir/schema.sql" || return 1
+  fi
+  # Nơi khác ghi cùng phiên bản giữa chừng thì rebase xung đột và hàm trả lỗi, không ghi đè.
+  state_commit_and_push "ci(flex_core): release $version (build #$(jq -r '.ciBuild' "$release"))" "ci/last-ci.json" "releases/$version" || return 1
+  printf '%s %s\n' "$version" "$status"
+}
+
+# Danh sách phiên bản mới nhất trước, cho dropdown của job deploy.
+write_release_catalog() { # <file đích>
+  local target="${1:?}"
+  mkdir -p "$(dirname "$target")" || return 1
+  find "$DB_STATE_DIR/releases" -mindepth 2 -maxdepth 2 -name release.json -exec jq -s \
+    -r 'sort_by(.createdAt, .artifactVersion) | reverse | .[:20][].artifactVersion' {} + > "$target.tmp" || return 1
+  mv -f -- "$target.tmp" "$target"
+}
+
+# Commit mới có phải hậu duệ của commit cũ trên repo nguồn không.
+is_descendant() { # <commit cũ> <commit mới>
+  local old="${1:?}" new="${2:?}" repo="${DB_SOURCE_REPO:?Thiếu biến DB_SOURCE_REPO}" dir ssh_cmd="ssh" rc=0
+  if _is_ssh_repo "$repo"; then
+    [ -r "${DB_SOURCE_SSH_KEY:-}" ] || { echo "LỖI: Thiếu khóa SSH DB_SOURCE_SSH_KEY cho $repo" >&2; return 1; }
+    ssh_cmd="$(_git_ssh_command "$DB_SOURCE_SSH_KEY")"
+  fi
+  dir="$(mktemp -d)" || return 1
+  { git init -q --bare "$dir" &&
+    GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$ssh_cmd" git -C "$dir" fetch -q "$repo" "$old" "$new" &&
+    git -C "$dir" merge-base --is-ancestor "$old" "$new"; } || rc=1
+  rm -rf -- "$dir"
+  return "$rc"
+}
