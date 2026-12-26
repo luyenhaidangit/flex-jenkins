@@ -78,8 +78,11 @@ pipeline {
                 }
                 archiveArtifacts artifacts: 'release/*', allowEmptyArchive: true, fingerprint: true
                 script {
-                    if (fileExists('release/release.json')) {
-                        currentBuild.displayName = "#${env.BUILD_NUMBER} ${readJSON(file: 'release/release.json').artifactVersion}"
+                    // Lượt thoát sớm không có release.json, chỉ có artifact-version.txt khi còn gọi deploy.
+                    def version = fileExists('release/release.json') ? readJSON(file: 'release/release.json').artifactVersion :
+                        fileExists('release/artifact-version.txt') ? readFile('release/artifact-version.txt').trim() : ''
+                    if (version) {
+                        currentBuild.displayName = "#${env.BUILD_NUMBER} ${version}"
                     }
                 }
             }
