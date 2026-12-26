@@ -88,14 +88,6 @@ pipeline {
             when { expression { fileExists('release/artifact-version.txt') } }
             steps {
                 script {
-                    // Commit cũ hơn đỉnh main (chạy lại, kích hoạt muộn) không được đè lên dev.
-                    def isTip = dir('database') {
-                        sh(returnStatus: true, script: 'test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"') == 0
-                    }
-                    if (!isTip) {
-                        echo 'Commit database không phải đỉnh main; không tự triển khai.'
-                        return
-                    }
                     build job: '/database/flex-database-deploy', wait: false, parameters: [
                         string(name: 'ENVIRONMENT', value: 'dev'),
                         string(name: 'MODE', value: 'UPDATE'),

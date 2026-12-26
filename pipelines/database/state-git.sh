@@ -162,9 +162,23 @@ publish_release() { # <release.json> <schema.sql>
 write_release_catalog() { # <file đích>
   local target="${1:?}"
   mkdir -p "$(dirname "$target")" || return 1
-  find "$DB_STATE_DIR/releases" -mindepth 2 -maxdepth 2 -name release.json -exec jq -s \
-    -r 'sort_by(.createdAt, .artifactVersion) | reverse | .[:20][].artifactVersion' {} + > "$target.tmp" || return 1
+  find "$DB_STATE_DIR/releases" -mindepth 2 -maxdepth 2 -name release.json -exec cat {} + |
+    jq -s -r 'sort_by(.createdAt, .artifactVersion) | reverse | .[:20][].artifactVersion' > "$target.tmp" || return 1
   mv -f -- "$target.tmp" "$target"
+}
+
+# Có cần gọi deploy dev không: bản chưa xác minh ở dev và nội dung artifact còn khớp đỉnh main.
+# Lỗi git trả mã lớn hơn 1 để không bị hiểu nhầm là "không cần".
+dev_deploy_needed() { # <version> <repo nguồn> <đường dẫn artifact...>
+  local version="${1:?}" source_dir="${2:?}" rc=0
+  shift 2
+  if [ -e "$DB_STATE_DIR/databases/flex_core/dev/verified/$version.json" ]; then
+    echo "Bản $version đã được xác minh ở dev; không tự triển khai."
+    return 1
+  fi
+  git -C "$source_dir" diff --quiet HEAD origin/main -- "$@" || rc=$?
+  [ "$rc" != 1 ] || echo "Đỉnh main đã đổi nội dung artifact; bản $version không tự triển khai."
+  [ "$rc" = 0 ] || return "$rc"
 }
 
 # Commit mới có phải hậu duệ của commit cũ trên repo nguồn không.

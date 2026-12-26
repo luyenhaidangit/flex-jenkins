@@ -204,6 +204,26 @@ rejected dev UPDATE 'đối soát'
 APPROVED_BY=a ok dev RECONCILE
 if state dev/pending.json >/dev/null; then fail 'chưa có gì chạy thì phải mở lại'; fi
 
+# --- Mốc định dạng cũ (thiếu artifactVersion) vẫn đối soát, chạy tiếp được
+drop_artifact_version() { # <file trong databases/flex_core>
+  local seed="$root/legacy"
+  rm -rf "$seed"; git clone -q "$root/state.git" "$seed"
+  jq 'del(.artifactVersion)' "$seed/databases/flex_core/$1" > "$seed/tmp.json"
+  mv "$seed/tmp.json" "$seed/databases/flex_core/$1"
+  git -C "$seed" commit -qam legacy && git -C "$seed" push -q origin HEAD:main
+}
+for legacy_mode in RECONCILE RESUME; do
+  setup "legacy-$legacy_mode"
+  cp "$FAKE/package" "$FAKE/full"; head -1 "$FAKE/full" > "$FAKE/package"; adopt; cp "$FAKE/full" "$FAKE/package"
+  ok dev PREVIEW
+  FAKE_UPDATE_FAIL=1 rejected dev UPDATE 'RECONCILE'
+  drop_artifact_version dev/last-success.json
+  drop_artifact_version dev/pending.json
+  ok dev PREVIEW
+  APPROVED_BY=a ok dev "$legacy_mode"
+  if state dev/pending.json >/dev/null; then fail "$legacy_mode phải xóa pending.json cũ"; fi
+done
+
 setup pending-not-recorded
 cp "$FAKE/package" "$FAKE/full"; head -1 "$FAKE/full" > "$FAKE/package"; adopt; cp "$FAKE/full" "$FAKE/package"
 ok dev PREVIEW

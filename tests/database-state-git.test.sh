@@ -162,4 +162,39 @@ grep -Fq 'DB_STATE_SSH_KEY' "$temp/err.log"
   state_cleanup
 )
 
+# 7. Danh sách vẫn đúng khi số bản đủ lớn để find phải chia lô
+(
+  source "$helper"
+  export DB_STATE_DIR="$temp/work-many"
+  pad="$(printf 'x%.0s' {1..150})"
+  for i in $(seq -w 1 1500); do
+    mkdir -p "$DB_STATE_DIR/releases/$pad-$i"
+    printf '{"createdAt":"%s","artifactVersion":"v%s"}\n' "$i" "$i" > "$DB_STATE_DIR/releases/$pad-$i/release.json"
+  done
+  write_release_catalog "$temp/many.txt"
+  [ "$(wc -l < "$temp/many.txt")" = 20 ]
+  [ "$(head -1 "$temp/many.txt")" = v1500 ]
+)
+
+# 8. Gọi deploy dev: bản chưa xác minh ở dev và nội dung artifact còn khớp đỉnh main
+(
+  source "$helper"
+  export DB_STATE_DIR="$temp/work-need"
+  src="$temp/source"
+  git init -q -b main "$src"
+  commit_file() { mkdir -p "$src/$(dirname "$1")"; echo "$2" > "$src/$1"; git -C "$src" add -A; git -C "$src" -c user.name=t -c user.email=t@flex.local commit -qm "$1"; }
+  commit_file databases/a.sql 1
+  built="$(git -C "$src" rev-parse HEAD)"
+  tip() { git -C "$src" update-ref refs/remotes/origin/main HEAD; git -C "$src" checkout -q --detach "$built"; }
+  needed() { dev_deploy_needed v1 "$src" databases; }
+  tip; needed
+  git -C "$src" checkout -q main; commit_file docs/b.md 1; tip; needed
+  git -C "$src" checkout -q main; commit_file databases/a.sql 2; tip
+  if needed >/dev/null; then echo "LỖI: Bản cũ hơn đỉnh main vẫn được gọi deploy." >&2; exit 1; fi
+  git -C "$src" update-ref refs/remotes/origin/main "$built"
+  mkdir -p "$DB_STATE_DIR/databases/flex_core/dev/verified"
+  echo '{}' > "$DB_STATE_DIR/databases/flex_core/dev/verified/v1.json"
+  if needed >/dev/null; then echo "LỖI: Bản đã xác minh ở dev vẫn được gọi deploy." >&2; exit 1; fi
+)
+
 echo "OK: database-state-git.test.sh passed"

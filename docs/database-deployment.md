@@ -98,9 +98,9 @@ gh secret list --repo luyenhaidangit/flex-jenkins
 
 Phiên bản bản phát hành có dạng `<releaseVersion>-<shortSha>` (ví dụ `1.0.0.1-e6e7aa1`); khi cùng tên nhưng khác image, schema hoặc phiên bản PostgreSQL thì thêm `-r2`, `-r3`. Bản đã phát hành không bị ghi đè. Số build CI chỉ để tra log.
 
-1. CI phát hành bản mới từ đỉnh `main` thì tự chạy Deploy `dev` với `MODE=UPDATE`. Chạy lại CI không đổi nội dung thì không triển khai.
+1. CI đạt thì tự chạy Deploy `dev` với `MODE=UPDATE` khi bản đó chưa được xác minh ở `dev` và nội dung artifact còn khớp đỉnh `main`. Vì vậy lượt CI hỏng giữa chừng chỉ cần chạy lại; bản đã xác minh ở `dev` không được triển khai lại.
 2. Triển khai uat, prod: chọn `ENVIRONMENT`, giữ hoặc đổi `ARTIFACT_VERSION` (mặc định bản mới nhất), để `MODE=UPDATE`. Một lượt chạy xem trước, chờ phê duyệt, rồi áp dụng đúng bản đó. Đọc môi trường, đích, phiên bản và danh sách changeset trong log trước khi duyệt.
-3. `PREVIEW` chỉ xem trước. `PINNED_VERSION` chỉ dành cho CI, người vận hành để trống.
+3. `PREVIEW` chỉ xem trước. `PINNED_VERSION` thường để trống (CI dùng ô này). Danh sách `ARTIFACT_VERSION` chỉ có 20 bản mới nhất; cần đối soát hoặc đưa lên môi trường sau một bản cũ hơn thì nhập phiên bản đó vào `PINNED_VERSION`, nó được ưu tiên hơn danh sách. Xem phiên bản trong `releases/` của repo state.
 
 Lượt đang chờ phê duyệt làm lượt sau (kể cả dev tự động) phải xếp hàng tối đa 15 phút.
 

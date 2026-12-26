@@ -33,6 +33,22 @@ image="$(sed -nE 's/^ +image: (postgres:[0-9]+\.[0-9]+-alpine)( +#.*)?$/\1/p' pl
 [[ "$image" =~ ^postgres:[0-9]+\.[0-9]+-alpine$ ]]
 cd "$source_root"
 commit="$(git rev-parse HEAD)"
+# Nội dung đi vào image migration: vừa tính artifactHash, vừa quyết định có tự triển khai dev.
+artifact_paths=(Dockerfile .dockerignore
+  databases/flex_core/changelog
+  databases/flex_core/verification.sql
+  databases/flex_core/liquibase.properties.example
+  scripts/db.sh)
+# Gọi cả khi thoát sớm, để lượt trước hỏng sau khi phát hành không làm dev bị bỏ sót.
+request_dev_deploy() { # <version>
+  local rc=0
+  dev_deploy_needed "$1" "$source_root" "${artifact_paths[@]}" || rc=$?
+  case "$rc" in
+    0) mkdir -p "$release_dir"; printf '%s\n' "$1" > "$release_dir/artifact-version.txt" ;;
+    1) ;;
+    *) echo "LỖI: Không so được commit đang build với đỉnh main." >&2; exit "$rc" ;;
+  esac
+}
 
 # JVM của Liquibase chạy ngắn nên bỏ tối ưu dài hạn để khởi động nhanh hơn.
 export JAVA_OPTS="${JAVA_OPTS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}"
@@ -95,6 +111,7 @@ if [ -r "$last_build" ] && [ "$(jq -r '.commit // ""' "$last_build")" = "$commit
   echo "Commit (database/pipeline/platform), image repo, phiên bản PostgreSQL và tập baseline đã được kiểm thử."
   echo "Dùng ARTIFACT_VERSION=$(jq -r '.artifactVersion' "$last_build") để triển khai."
   write_release_catalog "$catalog"
+  request_dev_deploy "$(jq -r '.artifactVersion' "$last_build")"
   exit 0
 fi
 
@@ -144,11 +161,7 @@ release_version="$(node -e '
 phase "Kiểm thử PostgreSQL"
 
 artifact_hash="$(
-  find Dockerfile .dockerignore \
-    databases/flex_core/changelog \
-    databases/flex_core/verification.sql \
-    databases/flex_core/liquibase.properties.example \
-    scripts/db.sh \
+  find "${artifact_paths[@]}" \
     -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1
 )"
 
@@ -207,5 +220,4 @@ published="$(publish_release "$release_dir/release.json" "$release_dir/schema.sq
 read -r artifact_version publish_status <<<"$published"
 write_release_catalog "$catalog"
 echo "Bản phát hành: $artifact_version ($publish_status)"
-# Chỉ bản mới mới được tự triển khai lên dev.
-[ "$publish_status" != new ] || printf '%s\n' "$artifact_version" > "$release_dir/artifact-version.txt"
+request_dev_deploy "$artifact_version"

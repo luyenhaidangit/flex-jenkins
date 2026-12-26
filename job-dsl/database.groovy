@@ -14,7 +14,7 @@ folder('database') {
             KẾT QUẢ
             - Lưu release/release.json (gồm phiên bản, databaseCommit, pipelineCommit, platformCommit, postgresImageDigest) và release/schema.sql, đẩy Docker image khi nội dung artifact thay đổi.
             - Phát hành releases/<phiên bản> vào repo state (phiên bản = <releaseVersion>-<shortSha>, thêm -r2 khi trùng tên khác nội dung).
-            - Bản mới từ đỉnh main được tự triển khai lên dev; uat và prod do người vận hành chạy.
+            - Bản chưa xác minh ở dev, còn khớp đỉnh main, được tự triển khai lên dev; uat và prod do người vận hành chạy.
 
             YÊU CẦU
             - Credential github-ssh để checkout flex-jenkins, flex-k8s và flex-database.
@@ -25,7 +25,7 @@ folder('database') {
 
             CÁCH CHẠY
             - Chọn ENVIRONMENT (dev, uat, prod; mặc định dev) làm môi trường database đích.
-            - Chọn ARTIFACT_VERSION (mặc định bản mới nhất). PINNED_VERSION để trống, chỉ CI dùng.
+            - Chọn ARTIFACT_VERSION (mặc định bản mới nhất). PINNED_VERSION thường để trống; chỉ nhập khi cần bản cũ hơn 20 bản trong danh sách.
             - Chọn MODE: UPDATE (mặc định, xem trước rồi áp dụng), PREVIEW (chỉ xem trước), RECONCILE (đối soát lần chạy cũ) hoặc RESUME (chạy tiếp gói bị gián đoạn).
 
             KẾT QUẢ
@@ -64,7 +64,7 @@ folder('database') {
                         fallbackScript("return ['LOI-DOC-DANH-SACH-kiem-tra-Script-Approval:selected']")
                     }
                 }
-                stringParam('PINNED_VERSION', '', 'Chỉ dành cho CI; có giá trị thì được dùng thay ARTIFACT_VERSION')
+                stringParam('PINNED_VERSION', '', 'Thường để trống; có giá trị thì được dùng thay ARTIFACT_VERSION (bản cũ ngoài danh sách)')
                 choiceParam('MODE', ['UPDATE', 'PREVIEW', 'RECONCILE', 'RESUME'], 'Hành động triển khai')
                 booleanParam('BACKUP', false, 'Sao lưu và khôi phục thử trước khi áp dụng trên dev; uat và prod luôn sao lưu')
             }
