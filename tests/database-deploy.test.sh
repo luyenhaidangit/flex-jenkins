@@ -47,7 +47,7 @@ case "$*" in
   *update-sql*) grep -vxFf "$FAKE/history" "$FAKE/package" | sed 's/^/-- Changeset /' || true ;;
   *" validate") ;;
   *" update") [ -z "${FAKE_UPDATE_FAIL:-}" ] || exit 1; cp "$FAKE/package" "$FAKE/history" ;;
-  *"--entrypoint awk"*) cat "$FAKE/sql" ;;
+  *"--entrypoint find"*) cat "$FAKE/sql" ;;
   pull*) [ -z "${FAKE_PULL_FAIL:-}" ] || exit 1 ;;
   "image inspect"*) printf 'repo/db@sha256:%s\n' "$(printf 'a%.0s' {1..64})" ;;
   *verification.sql*) echo "SELECT 1;" ;;

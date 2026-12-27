@@ -216,8 +216,9 @@ pending_count="$(wc -l < "$evidence/${mode,,}-pending-changesets.txt")"
 
 # Liquibase bỏ comment khỏi SQL xem trước, nên lấy lý do chấp nhận mất dữ liệu từ file gốc trong image.
 if [ "$pending_count" != 0 ]; then
-  mapfile -t pending_files < <(sed 's/::.*//' "$evidence/${mode,,}-pending-changesets.txt" | sort -u)
-  docker run --rm "${container_limits[@]}" --workdir /workspace --entrypoint awk "$image_ref" 1 "${pending_files[@]}" > "$evidence/pending-source.sql"
+  # Đường dẫn trong định danh có thể là logicalFilePath (file đã đổi chỗ), nên đọc cả changelog và khớp theo author:id.
+  docker run --rm "${container_limits[@]}" --workdir /workspace --entrypoint find "$image_ref" \
+    databases/flex_core/changelog -name '*.sql' -exec awk 1 {} + > "$evidence/pending-source.sql"
   destructive="$(awk '
     NR == FNR { split($0, part, "::"); pending[part[3] ":" part[2]] = $0; next }
     /^--changeset[ \t]/ { current = $2 }
