@@ -1,5 +1,5 @@
 // Đồng bộ khoá trong mounts/openbao/secrets.list vào OpenBao và gia hạn token vận hành (scripts/openbao-sync.sh chạy trên host).
-// Tự chạy khi main có commit mới (poll ~5 phút, không cần webhook vào Jenkins) và mỗi ngày một lần để gia hạn token vận hành (token đồng bộ chỉ sống 30 ngày);
+// GitHub Actions của flex-environment (openbao-sync.yml) gọi ngay khi push mounts/openbao/*.list lên main; ngoài ra chạy mỗi ngày một lần để gia hạn token vận hành (token đồng bộ chỉ sống 30 ngày);
 // vẫn bấm Build tay được. Job cập nhật clone và đồng bộ OpenBao trong cùng giao dịch trên host.
 // Không nhập token: token đồng bộ nằm trong .secrets/ của host (do `sudo bash scripts/bao-init.sh --setup` tạo), Jenkins chỉ SSH tới host bằng tài khoản flex-ops
 // và gọi launcher flex-host-transaction; xem setup/init-host-ops.sh. Cần OpenBao đã unseal, nếu sealed thì job lỗi, unseal rồi chạy lại.
@@ -15,8 +15,8 @@ pipeline {
         timeout(time: 5, unit: 'MINUTES')
     }
 
+    // Khai báo giống hệt ở job-dsl/common.groovy: thiếu ở đó thì Seed Job xóa lịch; thiếu ở đây thì build có thể gỡ lịch.
     triggers {
-        pollSCM('H/5 * * * *')
         cron('H 3 * * *')
     }
 

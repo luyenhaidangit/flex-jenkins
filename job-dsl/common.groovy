@@ -47,15 +47,14 @@ pipelineJob('common/install-tools') {
   }
 }
 
-// Thêm khoá khai báo trong secrets.list vào OpenBao (value CHANGE_ME, không ghi đè value đã có) và gia hạn token vận hành; Jenkinsfile lấy từ repo flex-jenkins. Tự chạy theo commit và theo lịch ngày, không nhập token.
+// Thêm khoá khai báo trong secrets.list vào OpenBao (value CHANGE_ME, không ghi đè value đã có) và gia hạn token vận hành; Jenkinsfile lấy từ repo flex-jenkins. GitHub Actions gọi khi danh sách khoá đổi và chạy theo lịch ngày, không nhập token.
 pipelineJob('common/openbao-sync') {
   description('''
     Đồng bộ các khoá khai báo trong secrets.list vào OpenBao và gia hạn token vận hành.
 
     CÁCH CHẠY
-    - Tự chạy khi main có commit mới (poll khoảng 5 phút) và mỗi ngày một lần để gia hạn token.
+    - Chạy ngay khi push secrets.list hoặc readers.list lên main của flex-environment (GitHub Actions gọi job), và mỗi ngày một lần để gia hạn token.
     - Bấm Build tay được; job không có tham số nhập.
-    - Trigger khai báo trong Jenkinsfile nên chỉ có hiệu lực sau lần build đầu tiên.
 
     KẾT QUẢ
     - Chỉ thêm khoá còn thiếu với giá trị CHANGE_ME, không ghi đè giá trị đã có. Nhập giá trị thật là bước riêng của người vận hành.
@@ -68,6 +67,9 @@ pipelineJob('common/openbao-sync') {
     - OpenBao đã unseal.
     - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
   '''.stripIndent().trim())
+  triggers {
+    cron('H 3 * * *')
+  }
   definition {
     cpsScm {
       scm {
