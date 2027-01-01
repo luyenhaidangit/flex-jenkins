@@ -13,7 +13,7 @@
 ```bash
 bash tests/host-runner.test.sh
 bash tests/openbao-sync.test.sh   # cần jq
-bash -n shared/host-runner/host-ssh.sh shared/host-runner/run-on-host.sh shared/host-runner/actions/*.sh pipelines/infra/k8s-secret-sync.sh pipelines/common/openbao-sync/openbao-sync.sh pipelines/infra/install-tools/liquibase/install-liquibase.sh scripts/init-swap.sh
+bash -n shared/host-runner/host-ssh.sh shared/host-runner/run-on-host.sh shared/host-runner/actions/*.sh pipelines/common/k8s-secret-sync/k8s-secret-sync.sh pipelines/common/openbao-sync/openbao-sync.sh pipelines/common/install-tools/liquibase/install-liquibase.sh scripts/init-swap.sh
 ```
 
 - Khi thêm hoặc sửa action/validation trong `shared/host-runner/`, phải bổ sung hoặc cập nhật test case tương ứng trong `tests/host-runner.test.sh`.

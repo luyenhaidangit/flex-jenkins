@@ -42,7 +42,7 @@ pipelineJob('common/install-tools') {
           branch('main')
         }
       }
-      scriptPath('pipelines/infra/install-tools/Jenkinsfile')
+      scriptPath('pipelines/common/install-tools/Jenkinsfile')
     }
   }
 }
@@ -127,7 +127,7 @@ pipelineJob('common/k8s-secret-sync') {
           branch('main')
         }
       }
-      scriptPath('pipelines/infra/k8s-secret-sync.Jenkinsfile')
+      scriptPath('pipelines/common/k8s-secret-sync/Jenkinsfile')
     }
   }
 }

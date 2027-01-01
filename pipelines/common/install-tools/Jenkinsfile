@@ -31,7 +31,7 @@ pipeline {
                 script {
                     def hostRunner = load 'shared/host-runner/hostRunner.groovy'
                     hostRunner.withHostCredentials {
-                        sh 'bash pipelines/infra/install-tools/liquibase/liquibase-actions.sh check-liquibase'
+                        sh 'bash pipelines/common/install-tools/liquibase/liquibase-actions.sh check-liquibase'
                     }
                 }
             }
@@ -42,7 +42,7 @@ pipeline {
                 script {
                     def hostRunner = load 'shared/host-runner/hostRunner.groovy'
                     hostRunner.withHostCredentials {
-                        sh 'bash pipelines/infra/install-tools/liquibase/liquibase-actions.sh install-liquibase'
+                        sh 'bash pipelines/common/install-tools/liquibase/liquibase-actions.sh install-liquibase'
                     }
                 }
             }
@@ -53,7 +53,7 @@ pipeline {
                 script {
                     def hostRunner = load 'shared/host-runner/hostRunner.groovy'
                     hostRunner.withHostCredentials {
-                        sh 'bash pipelines/infra/install-tools/liquibase/liquibase-actions.sh verify-liquibase'
+                        sh 'bash pipelines/common/install-tools/liquibase/liquibase-actions.sh verify-liquibase'
                     }
                 }
             }

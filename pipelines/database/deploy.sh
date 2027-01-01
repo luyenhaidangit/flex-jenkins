@@ -6,7 +6,7 @@ export LC_ALL=C.UTF-8
 
 root="$PWD"
 pipeline="$root/pipelines/database"
-source "$root/pipelines/infra/k8s-secret-sync.sh"
+source "$root/pipelines/common/k8s-secret-sync/k8s-secret-sync.sh"
 source "$pipeline/state-git.sh"
 source "$pipeline/db-container.sh"
 # Khai báo sau khi nạp k8s-secret-sync.sh để mọi lỗi đều kèm hướng dẫn.

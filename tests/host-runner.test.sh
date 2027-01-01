@@ -4,7 +4,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
 script="$repo/shared/host-runner/run-on-host.sh"
-liquibase_script="$repo/pipelines/infra/install-tools/liquibase/liquibase-actions.sh"
+liquibase_script="$repo/pipelines/common/install-tools/liquibase/liquibase-actions.sh"
 temp="$(mktemp -d)"
 trap 'rm -rf -- "$temp"' EXIT
 export SSH_CAPTURE="$temp/ssh"
@@ -38,7 +38,7 @@ if bash "$liquibase_script" invalid >"$temp/log" 2>&1; then exit 1; fi
 [ ! -e "$SSH_CAPTURE" ]
 bash "$liquibase_script" install-liquibase >"$temp/log" 2>&1
 grep -Fxq 'install-liquibase' "$SSH_CAPTURE"
-cmp "$SSH_CAPTURE.stdin" pipelines/infra/install-tools/liquibase/install-liquibase.sh
+cmp "$SSH_CAPTURE.stdin" pipelines/common/install-tools/liquibase/install-liquibase.sh
 bash "$liquibase_script" check-liquibase >"$temp/log" 2>&1
 grep -Fq 'Cần apt-get để cài OpenJDK 17' "$SSH_CAPTURE.stdin"
 bash "$liquibase_script" verify-liquibase >"$temp/log" 2>&1
@@ -130,7 +130,7 @@ bash "$script" nginx-smoke >"$temp/log" 2>&1
 grep -Fq 'HTTP 200' "$temp/log"
 
 # Kiểm tra script kiểm tra host với Java thiếu, Java cũ và bản cài dở.
-source pipelines/infra/install-tools/liquibase/liquibase-actions.sh
+source pipelines/common/install-tools/liquibase/liquibase-actions.sh
 run_on_host() { cat > "$temp/check-liquibase.sh"; }
 handle_liquibase_action check-liquibase
 sed -i "s@/opt/liquibase/5.0.2@$temp/target@g; s@/usr/local/bin/liquibase@$temp/link@g" "$temp/check-liquibase.sh"

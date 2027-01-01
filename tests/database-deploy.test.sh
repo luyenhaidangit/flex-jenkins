@@ -60,9 +60,9 @@ chmod +x "$temp/bin/"*
 setup() {
   root="$temp/$1"
   export FAKE="$root/fake" WORKSPACE="$root/work" JENKINS_HOME="$root/jenkins"
-  mkdir -p "$FAKE" "$JENKINS_HOME" "$WORKSPACE/pipelines/database" "$WORKSPACE/pipelines/infra" "$WORKSPACE/release"
+  mkdir -p "$FAKE" "$JENKINS_HOME" "$WORKSPACE/pipelines/database" "$WORKSPACE/pipelines/common/k8s-secret-sync" "$WORKSPACE/release"
   cp "$repo"/pipelines/database/*.sh "$WORKSPACE/pipelines/database/"
-  cat > "$WORKSPACE/pipelines/infra/k8s-secret-sync.sh" <<'SH'
+  cat > "$WORKSPACE/pipelines/common/k8s-secret-sync/k8s-secret-sync.sh" <<'SH'
 load_vault_config() { :; }
 check_openbao_ready() { :; }
 read_openbao_secret() { BODY="$FAKE_SECRETS"; }

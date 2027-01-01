@@ -27,9 +27,9 @@ jobs:
             shared/host-runner/host-ssh.sh \
             shared/host-runner/run-on-host.sh \
             shared/host-runner/actions/*.sh \
-            pipelines/infra/k8s-secret-sync.sh \
+            pipelines/common/k8s-secret-sync/k8s-secret-sync.sh \
             pipelines/common/openbao-sync/openbao-sync.sh \
-            pipelines/infra/install-tools/liquibase/install-liquibase.sh \
+            pipelines/common/install-tools/liquibase/install-liquibase.sh \
             scripts/init-swap.sh
 
       - name: Run host-runner tests
