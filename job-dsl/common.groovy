@@ -62,8 +62,9 @@ pipelineJob('common/openbao-sync') {
     - Gia hạn các token vận hành (đồng bộ, Jenkins và từng reader); token không in ra log.
     - OpenBao đang sealed thì job lỗi; unseal rồi chạy lại.
 
-    CÒN LÀM TAY TRÊN SERVER
+    CÒN LÀM TAY
     - Khởi tạo, unseal OpenBao và `sudo bash scripts/openbao/bao-init.sh --setup` (khi token đồng bộ hết hạn hoặc bị thu hồi).
+    - Server mới: điền value thật ở UI OpenBao cho các secret jenkins, dockerhub, github do --setup tạo và chạy `sudo bash scripts/k3s-sync-kubeconfig.sh` trước khi bật Jenkins.
 
     YÊU CẦU
     - Jenkins mount .secrets của flex-environment tại /run/flex-secrets.
@@ -71,7 +72,7 @@ pipelineJob('common/openbao-sync') {
     - Argo CD đã Sync manifests/openbao-reader của flex-k8s.
 
     QUAY LẠI CÁCH CŨ
-    - Revert commit chuyển job trong flex-jenkins.
+    - Revert commit chuyển job ở flex-jenkins, nhưng trước đó revert commit gỡ đường chạy trên host ở flex-environment và chạy job infra/jenkins-host-access để cài lại launcher.
   '''.stripIndent().trim())
   triggers {
     cron('H H/12 * * *')
@@ -108,7 +109,7 @@ pipelineJob('common/k8s-secret-sync') {
     - OpenBao đang sealed hoặc không kết nối được thì job dừng, không ghi gì vào cụm.
 
     YÊU CẦU
-    - Chạy common/openbao-sync trước để tạo reader k8s-sync (Docker secret k8s_sync_vault).
+    - Chạy common/openbao-sync trước để tạo reader k8s-sync (file .secrets/k8s_sync_vault/vault).
     - Credential Jenkins: github-ssh, k3s-secret-sync-kubeconfig.
   '''.stripIndent().trim())
   parameters {
