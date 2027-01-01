@@ -125,13 +125,13 @@ grep -qx sync-token "$STATE/renewed" || fail "lỗi vẫn phải gia hạn"
 
 # --- Reader và gia hạn ---
 setup
-printf 'code-server postgres,jenkins 1000:1000\nk8s-sync postgres\nBAD_NAME postgres\n' > "$STATE/lists/readers.list"
+printf 'demo-svc postgres,jenkins 1000:1000\nk8s-sync postgres\nBAD_NAME postgres\n' > "$STATE/lists/readers.list"
 run; [ "$rc" != 0 ] || fail "dòng reader sai phải làm job đỏ"
-vault="$STATE/secrets/code_server_vault/vault"
-grep -q '^CODE_SERVER_VAULT_URL=http://openbao:8200$' "$vault" || fail "URL trong file reader"
-grep -q '^CODE_SERVER_VAULT_TOKEN=tok-flex-reader-code-server-' "$vault" || fail "token trong file reader"
+vault="$STATE/secrets/demo_svc_vault/vault"
+grep -q '^DEMO_SVC_VAULT_URL=http://openbao:8200$' "$vault" || fail "URL trong file reader"
+grep -q '^DEMO_SVC_VAULT_TOKEN=tok-flex-reader-demo-svc-' "$vault" || fail "token trong file reader"
 [ -f "$STATE/secrets/k8s_sync_vault/vault" ] || fail "reader hợp lệ khác vẫn được tạo"
-grep -q 'path "flex/data/jenkins"' "$STATE/policy/flex-reader-code-server" || fail "policy"
+grep -q 'path "flex/data/jenkins"' "$STATE/policy/flex-reader-demo-svc" || fail "policy"
 [ "$(grep -c capabilities "$STATE/policy/flex-reader-k8s-sync")" = 1 ] || fail "policy chỉ đúng secret đã khai"
 grep -q '^1000:1000 ' "$STATE/chown" || fail "chủ sở hữu file reader"
 [ -z "$(find "$STATE/secrets" -name '.vault.*')" ] || fail "còn file tạm"
@@ -155,7 +155,7 @@ run; [ "$rc" = 0 ] && [ "$(cat "$vault")" = "$before" ] || fail "token hợp l�
 FAKE_LOOKUP_CODE=500 run
 [ "$rc" != 0 ] && [ "$(cat "$vault")" = "$before" ] || fail "lỗi lookup phải giữ file"
 # Token hết hiệu lực: cấp mới.
-rm "$STATE/tokens/$(sed -n 's/^CODE_SERVER_VAULT_TOKEN=//p' "$vault")"
+rm "$STATE/tokens/$(sed -n 's/^DEMO_SVC_VAULT_TOKEN=//p' "$vault")"
 run; [ "$rc" = 0 ] && [ "$(cat "$vault")" != "$before" ] || fail "token chết phải cấp mới"
 
 # --- k3s ---
