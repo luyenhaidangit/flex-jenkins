@@ -47,28 +47,34 @@ pipelineJob('common/install-tools') {
   }
 }
 
-// Thêm khoá khai báo trong secrets.list vào OpenBao (value CHANGE_ME, không ghi đè value đã có) và gia hạn token vận hành; Jenkinsfile lấy từ repo flex-jenkins. GitHub Actions gọi khi danh sách khoá đổi và chạy theo lịch ngày, không nhập token.
+// Thêm khoá khai báo trong secrets.list vào OpenBao (value CHANGE_ME, không ghi đè value đã có) và gia hạn token vận hành; Jenkinsfile lấy từ repo flex-jenkins. GitHub Actions gọi khi danh sách khoá đổi và chạy theo lịch mỗi 12 giờ, không nhập token.
 pipelineJob('common/openbao-sync') {
   description('''
-    Đồng bộ các khoá khai báo trong secrets.list vào OpenBao và gia hạn token vận hành.
+    Đồng bộ các khoá khai báo trong secrets.list vào OpenBao, tạo token đọc theo readers.list và gia hạn token vận hành. Chạy hoàn toàn trong Jenkins.
 
     CÁCH CHẠY
-    - Chạy ngay khi push secrets.list hoặc readers.list lên main của flex-environment (GitHub Actions gọi job), và mỗi ngày một lần để gia hạn token.
+    - Chạy ngay khi push secrets.list hoặc readers.list lên main của flex-environment (GitHub Actions gọi job), và mỗi 12 giờ một lần để gia hạn token.
     - Bấm Build tay được; job không có tham số nhập.
 
     KẾT QUẢ
     - Chỉ thêm khoá còn thiếu với giá trị CHANGE_ME, không ghi đè giá trị đã có. Nhập giá trị thật là bước riêng của người vận hành.
-    - Gia hạn các token vận hành (đồng bộ, Jenkins, code-server và các token dịch vụ khác).
-    - Token đồng bộ nằm trên host, Jenkins không giữ và không in ra log.
+    - Tạo policy, token và file .secrets/<service>_vault/vault cho reader; ghi Secret external-secrets/openbao-reader vào k3s khi token đổi.
+    - Gia hạn các token vận hành (đồng bộ, Jenkins và từng reader); token không in ra log.
     - OpenBao đang sealed thì job lỗi; unseal rồi chạy lại.
 
+    CÒN LÀM TAY TRÊN SERVER
+    - Khởi tạo, unseal OpenBao và `sudo bash scripts/openbao/bao-init.sh --setup` (khi token đồng bộ hết hạn hoặc bị thu hồi).
+
     YÊU CẦU
-    - Launcher flex-host-transaction trên host (cài bằng setup/init-host-ops.sh).
-    - OpenBao đã unseal.
-    - Credential Jenkins: github-ssh, host-ops-ssh, host-ops-host, host-ops-port, host-ops-known-host.
+    - Jenkins mount .secrets của flex-environment tại /run/flex-secrets.
+    - Credential Jenkins: github-ssh, k3s-secret-sync-kubeconfig (chưa điền thì bỏ qua bước k3s kèm cảnh báo).
+    - Argo CD đã Sync manifests/openbao-reader của flex-k8s.
+
+    QUAY LẠI CÁCH CŨ
+    - Revert commit chuyển job trong flex-jenkins.
   '''.stripIndent().trim())
   triggers {
-    cron('H 3 * * *')
+    cron('H H/12 * * *')
   }
   definition {
     cpsScm {

@@ -4,7 +4,7 @@
 #   APPLY=true  : tạo hoặc cập nhật Secret (chỉ các key lệch).
 #   mặc định    : chỉ so sánh và báo từng key, không ghi gì vào cụm.
 # Đầu vào:
-#   - /run/secrets/k8s_sync_vault (đổi bằng K8S_SYNC_VAULT_FILE): K8S_SYNC_VAULT_URL và K8S_SYNC_VAULT_TOKEN, token chỉ đọc secret postgres.
+#   - /run/flex-secrets/k8s_sync_vault/vault (đổi bằng K8S_SYNC_VAULT_FILE): K8S_SYNC_VAULT_URL và K8S_SYNC_VAULT_TOKEN, token chỉ đọc secret postgres.
 #   - KUBECONFIG: kubeconfig của ServiceAccount jenkins-secret-sync (file credential Jenkins), chỉ có quyền trên Secret postgres-secret.
 # Giá trị mật khẩu chỉ nằm trong biến shell và đi qua stdin; không bao giờ vào tham số lệnh, log hay tệp. Không bật chế độ trace của shell.
 # Không đổi mật khẩu trong database và không tác động tới Pod: khởi động lại Pod và chạy postgres-bootstrap là bước riêng của người vận hành.
@@ -16,7 +16,7 @@ NAMESPACE="default"
 SECRET="postgres-secret"
 BAO_PATH="flex/data/postgres" # KV v2: mount `flex`, secret `postgres`.
 TIMEOUT=20                    # Giây; áp cho mọi lệnh curl và kubectl (NFR-001: cả lần chạy dưới 5 phút).
-VAULT_FILE="${K8S_SYNC_VAULT_FILE:-/run/secrets/k8s_sync_vault}"
+VAULT_FILE="${K8S_SYNC_VAULT_FILE:-/run/flex-secrets/k8s_sync_vault/vault}"
 
 # `<khoá ở OpenBao>:<key trong Secret>`; hợp đồng tên key ở specs/000044-postgres-database-deployment và specs/000052-migrate-systemdb-postgres.
 KEY_MAP=(

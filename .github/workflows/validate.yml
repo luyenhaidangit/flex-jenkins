@@ -28,11 +28,15 @@ jobs:
             shared/host-runner/run-on-host.sh \
             shared/host-runner/actions/*.sh \
             pipelines/infra/k8s-secret-sync.sh \
+            pipelines/infra/openbao-sync.sh \
             pipelines/infra/install-tools/liquibase/install-liquibase.sh \
             scripts/init-swap.sh
 
       - name: Run host-runner tests
         run: bash tests/host-runner.test.sh
+
+      - name: Run openbao-sync tests
+        run: bash tests/openbao-sync.test.sh
 
       - name: Run database state-git tests
         run: bash tests/database-state-git.test.sh
