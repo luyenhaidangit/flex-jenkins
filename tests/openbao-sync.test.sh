@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Kiểm thử pipelines/infra/openbao-sync.sh với curl, kubectl và chown giả; không cần OpenBao hay cluster. Cần jq.
+# Kiểm thử pipelines/common/openbao-sync/openbao-sync.sh với curl, kubectl và chown giả; không cần OpenBao hay cluster. Cần jq.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-script="$repo/pipelines/infra/openbao-sync.sh"
+script="$repo/pipelines/common/openbao-sync/openbao-sync.sh"
 temp="$(mktemp -d)"
 trap 'rm -rf -- "$temp"' EXIT
 mkdir -p "$temp/bin"

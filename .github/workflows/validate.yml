@@ -28,7 +28,7 @@ jobs:
             shared/host-runner/run-on-host.sh \
             shared/host-runner/actions/*.sh \
             pipelines/infra/k8s-secret-sync.sh \
-            pipelines/infra/openbao-sync.sh \
+            pipelines/common/openbao-sync/openbao-sync.sh \
             pipelines/infra/install-tools/liquibase/install-liquibase.sh \
             scripts/init-swap.sh
 

@@ -88,7 +88,7 @@ pipelineJob('common/openbao-sync') {
           branch('main')
         }
       }
-      scriptPath('pipelines/infra/openbao-sync.Jenkinsfile')
+      scriptPath('pipelines/common/openbao-sync/Jenkinsfile')
     }
   }
 }
