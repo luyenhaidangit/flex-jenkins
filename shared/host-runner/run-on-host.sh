@@ -79,7 +79,7 @@ case "$ACTION" in
     handle_host_check_action "$ACTION"
     ;;
 
-  compose-deploy|nginx-deploy|nginx-apply|openbao-sync|workstation-sync|ops-sync|bootstrap)
+  compose-deploy|nginx-deploy|nginx-apply|workstation-sync|ops-sync|bootstrap)
     run_sudo_launcher \
       "[THIẾU] Giao dịch $ACTION thất bại (mã %d). Kiểm tra bước lỗi phía trên và launcher trên host." \
       /usr/local/sbin/flex-host-transaction "$ACTION" "$@"
