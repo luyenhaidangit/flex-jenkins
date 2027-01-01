@@ -164,7 +164,7 @@ pipelineJob('common/workstation-sync') {
           branch('main')
         }
       }
-      scriptPath('pipelines/infra/workstation-sync.Jenkinsfile')
+      scriptPath('pipelines/common/workstation-sync/Jenkinsfile')
       lightweight(true)
     }
   }
