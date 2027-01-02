@@ -91,7 +91,7 @@ n=0
 run() {
   rc=0
   PATH="$temp/bin:$PATH" OPENBAO_LIST_DIR="$STATE/lists" FLEX_SECRETS_DIR="$STATE/secrets" \
-    KUBECONFIG="${TEST_KUBECONFIG-$STATE/kubeconfig}" bash "$script" > "$STATE/out" 2>&1 || rc=$?
+    KUBECONFIG="${TEST_KUBECONFIG-$STATE/kubeconfig}" bash "$script" "$@" > "$STATE/out" 2>&1 || rc=$?
 }
 writes() { grep -cE '^(POST|PATCH|PUT) (flex|sys|auth/token/create)' "$STATE/log" || true; }
 
@@ -174,5 +174,36 @@ done
 setup; echo 'external-secrets postgres' > "$STATE/lists/readers.list"
 FAKE_KUBE_DENY=1 run
 [ "$rc" != 0 ] && grep -qx sync-token "$STATE/renewed" || fail "cụm từ chối thì đỏ nhưng vẫn gia hạn"
+
+# --- Cách gọi theo stage của Jenkins ---
+setup
+FAKE_HEALTH=503 run check
+[ "$rc" = 1 ] && [ "$(writes)" = 0 ] || fail "check phải báo lỗi dừng và không ghi khi OpenBao sealed"
+printf 'bad;name key\n' >> "$STATE/lists/secrets.list"
+run check
+[ "$rc" = 1 ] && [ "$(writes)" = 0 ] || fail "check phải từ chối tên sai trước khi ghi"
+run keys
+[ "$rc" = 1 ] && [ "$(writes)" = 0 ] || fail "keys cũng phải từ chối tên sai trước khi ghi"
+
+setup
+printf 'BAD_NAME postgres\nexternal-secrets postgres\n' > "$STATE/lists/readers.list"
+run check
+[ "$rc" = 0 ] && [ "$(writes)" = 0 ] || fail "check thành công chỉ đọc"
+FAKE_FAIL_PATH=flex/metadata/jenkins run keys
+[ "$rc" = 10 ] && [ -f "$STATE/kv/postgres" ] || fail "keys báo lỗi từng mục và tiếp tục đồng bộ"
+run readers
+vault="$STATE/secrets/external_secrets_vault/vault"
+[ "$rc" = 10 ] && [ -s "$vault" ] || fail "readers báo dòng sai và vẫn cấp token hợp lệ"
+[ ! -f "$STATE/kube_writes" ] && [ ! -f "$STATE/renewed" ] || fail "readers chỉ cấp token"
+FAKE_KUBE_DENY=1 run k3s
+[ "$rc" = 10 ] || fail "k3s báo lỗi từng mục khi cụm từ chối"
+run k3s
+token="$(sed -n 's/^EXTERNAL_SECRETS_VAULT_TOKEN=//p' "$vault")"
+[ "$rc" = 0 ] && [ "$(base64 -d < "$STATE/k8s_token")" = "$token" ] || fail "k3s ghi token hợp lệ"
+run renew
+[ "$rc" = 0 ] || fail "renew phải bỏ qua reader có dòng khai báo sai"
+for t in sync-token jenkins-token "$token"; do
+  grep -qx -- "$t" "$STATE/renewed" || fail "stage renew bỏ sót token"
+done
 
 echo "openbao-sync: kiểm thử đạt."

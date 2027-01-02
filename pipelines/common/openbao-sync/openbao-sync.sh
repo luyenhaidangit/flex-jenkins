@@ -8,6 +8,7 @@
 #   - KUBECONFIG: kubeconfig của ServiceAccount jenkins-secret-sync, để ghi token reader external-secrets vào k3s.
 # Thiếu secret thì tạo (cas=0); thiếu khoá thì patch thêm CHANGE_ME. Không ghi đè value đã có, không xoá khoá.
 # Token chỉ đi qua stdin, không nằm trong tham số lệnh và không in ra log. Không bật chế độ trace của shell.
+# Jenkins gọi từng bước: check, keys, readers, k3s, renew. Mã 10 báo lỗi từng mục để Jenkins vẫn chạy được các stage sau.
 
 set -euo pipefail
 umask 077
@@ -18,6 +19,7 @@ URL="http://openbao:8200" # Địa chỉ trong mạng flex_net, cũng là địa
 MOUNT="flex"
 PLACEHOLDER="CHANGE_ME"
 SYNC_TOKEN_FILE="$SECRETS_DIR/openbao_sync/token"
+ITEM_ERRORS=10
 
 CODE="" BODY="" SYNC_TOKEN="" failed=0 tmp=""
 trap '[ -z "$tmp" ] || rm -f "$tmp"' EXIT
@@ -179,13 +181,26 @@ renew() { # <nhãn> <token>
   fi
 }
 
-main() {
-  local list="$LIST_DIR/secrets.list" readers="$LIST_DIR/readers.list" pairs s k svc secrets owner var file
-  local -a keys entries=()
-
-  [ -s "$list" ] || die "không thấy $list."
+load_sync_token() {
   [ -s "$SYNC_TOKEN_FILE" ] || die "thiếu token đồng bộ ($SYNC_TOKEN_FILE); chạy 'sudo bash scripts/openbao/bao-init.sh --setup' trên server."
   SYNC_TOKEN="$(cat "$SYNC_TOKEN_FILE")"
+}
+
+secret_pairs() {
+  local list="$LIST_DIR/secrets.list" pairs s k
+  pairs="$(grep -v '^[[:space:]]*#' "$list" | awk 'NF>=2 {print $1" "$2}' | sort -u || true)"
+  [ -n "$pairs" ] || die "$list không khai báo khoá nào."
+  # Tên đi vào đường dẫn và JSON nên kiểm tra hết trước khi ghi bất cứ thứ gì.
+  while read -r s k; do
+    [[ "$s" =~ ^[A-Za-z0-9_/-]+$ && "$k" =~ ^[A-Za-z0-9_]+$ ]] || die "tên không hợp lệ trong $list: $s $k"
+  done <<< "$pairs"
+  printf '%s\n' "$pairs"
+}
+
+check_inputs() {
+  local list="$LIST_DIR/secrets.list"
+  [ -s "$list" ] || die "không thấy $list."
+  load_sync_token
 
   api GET sys/health ""
   case "$CODE" in
@@ -195,43 +210,64 @@ main() {
     *) die "OpenBao chưa sẵn sàng (HTTP $CODE); chưa ghi gì." ;;
   esac
 
-  pairs="$(grep -v '^[[:space:]]*#' "$list" | awk 'NF>=2 {print $1" "$2}' | sort -u || true)"
-  [ -n "$pairs" ] || die "$list không khai báo khoá nào."
-  # Tên đi vào đường dẫn và JSON nên chỉ cho phép ký tự an toàn; kiểm tra hết trước khi ghi bất cứ thứ gì.
-  while read -r s k; do
-    [[ "$s" =~ ^[A-Za-z0-9_/-]+$ && "$k" =~ ^[A-Za-z0-9_]+$ ]] || die "tên không hợp lệ trong $list: $s $k"
-  done <<< "$pairs"
+  secret_pairs > /dev/null
+}
 
+sync_declared_keys() {
+  local pairs
+  local -a keys
+  pairs="$(secret_pairs)"
   while read -r -a keys <&3; do
     sync_keys "${keys[@]}"
   done 3< <(awk '$1!=s {if (s!="") print line; s=$1; line=$1} {line=line" "$2} END {print line}' <<< "$pairs")
+}
 
-  if [ -s "$readers" ]; then
-    while read -r svc secrets owner <&3; do
-      if ! [[ "$svc" =~ ^[a-z0-9-]+$ && "$secrets" =~ ^[A-Za-z0-9_/,-]+$ && ( -z "$owner" || "$owner" =~ ^[0-9]+:[0-9]+$ ) ]]; then
+process_readers() {
+  local phase="$1" readers="$LIST_DIR/readers.list" svc secrets owner var file
+  [ -s "$readers" ] || return 0
+  while read -r svc secrets owner <&3; do
+    if ! [[ "$svc" =~ ^[a-z0-9-]+$ && "$secrets" =~ ^[A-Za-z0-9_/,-]+$ && ( -z "$owner" || "$owner" =~ ^[0-9]+:[0-9]+$ ) ]]; then
+      if [ "$phase" = readers ]; then
         error "dòng không hợp lệ trong $readers: $svc $secrets $owner"
-        continue
       fi
-      var="$(printf '%s' "$svc" | tr 'a-z-' 'A-Z_')_VAULT"
-      file="$SECRETS_DIR/${svc//-/_}_vault/vault"
-      entries+=("$svc $file $var")
-      sync_reader "$svc" "$secrets" "$file" "$var" "$owner"
-    done 3< <(grep -v '^[[:space:]]*#' "$readers" | awk 'NF>=2')
-  fi
+      continue
+    fi
+    var="$(printf '%s' "$svc" | tr 'a-z-' 'A-Z_')_VAULT"
+    file="$SECRETS_DIR/${svc//-/_}_vault/vault"
+    case "$phase" in
+      readers) sync_reader "$svc" "$secrets" "$file" "$var" "$owner" ;;
+      k3s) [ "$svc" != external-secrets ] || sync_k8s_secret "$file" ;;
+      renew) renew "$svc" "$(file_token "$file" "${var}_TOKEN")" ;;
+    esac
+  done 3< <(grep -v '^[[:space:]]*#' "$readers" | awk 'NF>=2')
+}
 
-  for s in "${entries[@]}"; do
-    read -r svc file var <<< "$s"
-    [ "$svc" != external-secrets ] || sync_k8s_secret "$file"
-  done
-
-  # Gia hạn luôn chạy (kể cả khi có mục lỗi) để token không hết hạn chỉ vì một lần đồng bộ lỗi.
+renew_tokens() {
   renew "đồng bộ" "$SYNC_TOKEN"
   renew "Jenkins" "$(file_token "$SECRETS_DIR/jenkins_vault/casc_vault" CASC_VAULT_TOKEN)"
-  for s in "${entries[@]}"; do
-    read -r svc file var <<< "$s"
-    renew "$svc" "$(file_token "$file" "${var}_TOKEN")"
-  done
+  process_readers renew
+}
 
+main() {
+  local phase="${1:-all}"
+  case "$phase" in
+    all)
+      check_inputs
+      sync_declared_keys
+      process_readers readers
+      process_readers k3s
+      renew_tokens
+      ;;
+    check) check_inputs ;;
+    keys) load_sync_token; sync_declared_keys ;;
+    readers) load_sync_token; process_readers readers ;;
+    k3s) process_readers k3s ;;
+    renew) load_sync_token; renew_tokens ;;
+    *) die "bước không hợp lệ: $phase." ;;
+  esac
+  if [ "$phase" != all ] && [ "$failed" != 0 ]; then
+    exit "$ITEM_ERRORS"
+  fi
   exit "$failed"
 }
 

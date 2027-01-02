@@ -9,11 +9,17 @@ pipeline {
 
     options {
         disableConcurrentBuilds()
+        // Mỗi lượt phải checkout và kiểm tra đầu vào trước khi ghi.
+        disableRestartFromStage()
         timestamps()
         ansiColor('xterm')
         buildDiscarder(logRotator(numToKeepStr: '30'))
         skipDefaultCheckout(true)
         timeout(time: 5, unit: 'MINUTES')
+    }
+
+    environment {
+        KUBECONFIG = credentials('k3s-secret-sync-kubeconfig')
     }
 
     // Khai báo giống hệt ở job-dsl/common.groovy: thiếu ở đó thì Seed Job xóa lịch; thiếu ở đây thì build có thể gỡ lịch.
@@ -32,12 +38,49 @@ pipeline {
             }
         }
 
-        stage('Đồng bộ OpenBao') {
+        stage('Kiểm tra đầu vào') {
             steps {
-                withCredentials([file(credentialsId: 'k3s-secret-sync-kubeconfig', variable: 'KUBECONFIG')]) {
-                    sh 'bash pipelines/common/openbao-sync/openbao-sync.sh'
-                }
+                sh 'bash pipelines/common/openbao-sync/openbao-sync.sh check'
             }
         }
+
+        stage('Đồng bộ khóa OpenBao') {
+            steps {
+                script { runSyncPhase('keys') }
+            }
+        }
+
+        stage('Đồng bộ reader') {
+            steps {
+                script { runSyncPhase('readers') }
+            }
+        }
+
+        stage('Cập nhật token trên k3s') {
+            steps {
+                script { runSyncPhase('k3s') }
+            }
+        }
+
+        stage('Gia hạn token') {
+            steps {
+                script { runSyncPhase('renew') }
+            }
+        }
+    }
+}
+
+void runSyncPhase(String phase) {
+    int status = sh(returnStatus: true, script: "bash pipelines/common/openbao-sync/openbao-sync.sh ${phase}")
+    if (status == 0) {
+        return
+    }
+    // Mã 10 báo lỗi từng mục. Đánh dấu lỗi và tiếp tục để vẫn gia hạn token.
+    if (status == 10) {
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+            error('Một hoặc nhiều mục thất bại. Xem log của stage.')
+        }
+    } else {
+        error("Script đồng bộ dừng với mã thoát ${status}.")
     }
 }
