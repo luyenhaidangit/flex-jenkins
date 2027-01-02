@@ -47,13 +47,14 @@ pipelineJob('common/install-tools') {
   }
 }
 
-// Thêm khoá khai báo trong secrets.list vào OpenBao (value CHANGE_ME, không ghi đè value đã có) và gia hạn token vận hành; Jenkinsfile lấy từ repo flex-jenkins. GitHub Actions gọi khi danh sách khoá đổi và chạy theo lịch mỗi 12 giờ, không nhập token.
+// Đồng bộ khoá trong secrets.list và gia hạn token vận hành. Jenkinsfile lấy từ repo flex-jenkins.
 pipelineJob('common/openbao-sync') {
   description('''
     Đồng bộ các khoá khai báo trong secrets.list vào OpenBao, tạo token đọc theo readers.list và gia hạn token vận hành. Chạy hoàn toàn trong Jenkins.
 
     CÁCH CHẠY
-    - Chạy ngay khi push secrets.list hoặc readers.list lên main của flex-environment (GitHub Actions gọi job), và mỗi 12 giờ một lần để gia hạn token.
+    - GitHub Actions gọi job khi push lên main của flex-environment có thay đổi secrets.list hoặc readers.list.
+    - Jenkins lên lịch một lượt định kỳ mỗi ngày lúc 00:00 giờ Việt Nam. Mỗi lượt lấy danh sách từ main của flex-environment.
     - Bấm Build tay được; job không có tham số nhập.
 
     KẾT QUẢ
@@ -75,7 +76,7 @@ pipelineJob('common/openbao-sync') {
     - Revert commit chuyển job ở flex-jenkins, nhưng trước đó revert commit gỡ đường chạy trên host ở flex-environment và chạy job infra/jenkins-host-access để cài lại launcher.
   '''.stripIndent().trim())
   triggers {
-    cron('H H/12 * * *')
+    cron('TZ=Asia/Ho_Chi_Minh\n0 0 * * *')
   }
   definition {
     cpsScm {

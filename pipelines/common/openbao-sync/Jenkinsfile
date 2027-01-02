@@ -1,7 +1,8 @@
 // Đồng bộ khoá trong mounts/openbao/secrets.list (repo flex-environment) vào OpenBao, tạo token reader và gia hạn token vận hành bằng
 // pipelines/common/openbao-sync/openbao-sync.sh, chạy ngay trong container Jenkins: không SSH và không chạy gì trên host.
-// GitHub Actions của flex-environment (openbao-sync.yml) gọi ngay khi push mounts/openbao/*.list lên main; ngoài ra chạy mỗi 12 giờ một lần để gia hạn token vận hành (token đồng bộ chỉ sống 30 ngày);
-// vẫn bấm Build tay được. Không nhập token: token đồng bộ nằm trong .secrets/ của flex-environment (do `bao-init.sh --setup` tạo), mount vào Jenkins tại /run/flex-secrets.
+// GitHub Actions gọi job khi danh sách trên main của flex-environment thay đổi. Jenkins cũng lên lịch một lượt mỗi ngày lúc 00:00 giờ Việt Nam.
+// Có thể bấm Build Now khi cần đồng bộ ngay.
+// Token đồng bộ nằm trong .secrets/ của flex-environment (do `bao-init.sh --setup` tạo), mount vào Jenkins tại /run/flex-secrets.
 // Kubeconfig là file credential k3s-secret-sync-kubeconfig (ServiceAccount jenkins-secret-sync). Cần OpenBao đã unseal, nếu sealed thì job lỗi, unseal rồi chạy lại.
 pipeline {
     agent { label 'master' }
@@ -17,7 +18,7 @@ pipeline {
 
     // Khai báo giống hệt ở job-dsl/common.groovy: thiếu ở đó thì Seed Job xóa lịch; thiếu ở đây thì build có thể gỡ lịch.
     triggers {
-        cron('H H/12 * * *')
+        cron('TZ=Asia/Ho_Chi_Minh\n0 0 * * *')
     }
 
     stages {
