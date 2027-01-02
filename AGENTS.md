@@ -19,10 +19,17 @@ bash -n shared/host-runner/host-ssh.sh shared/host-runner/run-on-host.sh shared/
 - Khi thêm hoặc sửa action/validation trong `shared/host-runner/`, phải bổ sung hoặc cập nhật test case tương ứng trong `tests/host-runner.test.sh`.
 - Giữ `shared/host-runner/run-on-host.sh` làm entry point mỏng (validate, helper dùng chung, dispatch); đặt logic theo nhóm hành động trong `shared/host-runner/actions/*.sh` (không dồn nhiều nhóm vào 1 file, không tách vụn mỗi action 1 file) và tái sử dụng `run_sudo_launcher` thay cho lặp mẫu `sudo -n`/bắt mã `255`.
 
+## Jenkins stages
+
+- Tách stage trong `Jenkinsfile` khi người vận hành cần theo dõi riêng tiến độ, đích ghi hoặc cách xử lý lỗi của một bước. Đặt tên stage theo việc người vận hành cần nhận diện. Gom các lệnh phục vụ cùng một kết quả trong một stage. Dùng `Jenkinsfile` để điều phối và cho phép nhiều stage gọi các lệnh con của cùng một script hoặc CLI.
+- Nêu rõ tại điểm gọi script: kết quả nào dừng pipeline, kết quả nào đánh dấu stage lỗi nhưng vẫn cho phép chạy bước sau, và khi nào toàn build thất bại. Khi đổi giao ước này, kiểm thử kết quả trả về của script và đối chiếu trạng thái stage cùng kết quả build ở lớp pipeline.
+- Mẫu: [`openbao-sync`](pipelines/common/openbao-sync/Jenkinsfile) dừng trước khi ghi nếu kiểm tra đầu vào lỗi. Lỗi từng mục đánh dấu stage và build thất bại nhưng vẫn cho phép chạy bước gia hạn. [`tests/openbao-sync.test.sh`](tests/openbao-sync.test.sh) kiểm tra kết quả trả về của từng lệnh con.
+
 ## Jenkins triggers
 
 - Job CI chạy theo thay đổi Git dùng `pollSCM` hoặc webhook. Dùng `cron` cho job có nhiệm vụ chạy theo giờ kể cả khi đầu vào không đổi. Thoát sớm sau checkout vẫn tạo build.
 - Mỗi trigger có một nơi khai báo trong Job DSL hoặc Jenkinsfile. Trước khi chuyển nơi khai báo, kiểm tra trigger trên Jenkins và xác nhận lịch vẫn tồn tại sau khi Seed Job chạy.
+- Ngoại lệ `common/openbao-sync`: giữ cùng biểu thức `cron` và múi giờ trong [`job-dsl/common.groovy`](job-dsl/common.groovy) và [`Jenkinsfile`](pipelines/common/openbao-sync/Jenkinsfile). Khi đổi lịch, cập nhật đồng thời hai nơi. Khi kiểm thử phương án hợp nhất, đối chiếu lịch hiện tại rồi xác minh lịch với cấu hình đề xuất sau cả Seed Job và một lượt build.
 - Khi sửa trigger CI, xác nhận loại trigger và các repo được theo dõi trên Jenkins. Kiểm tra ít nhất một lượt polling khi source không đổi để xác nhận hàng đợi và số build không tăng.
 - Với job CI nhận sự kiện từ nhiều repo (qua GitHub Actions), truyền `TRIGGER_REPO` và `TRIGGER_COMMIT` (`buildWithParameters`), checkout đúng SHA kích hoạt nếu có, và ghi đầy đủ commit thực tế của từng repo cùng digest image nền vào metadata phát hành (`release.json`).
 
